@@ -579,9 +579,11 @@ function pictureControl(root, existingUrl = "") {
 function exampleHtml(w, attr) {
   if (!w.example) return "";
   const btn = canSpeak || naturalVoice() ? ` <button class="ghost small say" ${attr} aria-label="Listen to the example">🔊</button>` : "";
-  // Several examples (one per line) each get their own quotation marks and line.
+  // Several examples (one per line), each on its own line, aligned to the start (left, or right
+  // for right-to-left languages), without quotation marks. The 🔊 button follows the last one.
   const lines = w.example.split("\n").map((l) => l.trim()).filter(Boolean);
-  return `<i dir="auto">${lines.map((l) => `“${esc(l)}”`).join("<br>")}</i>${btn}`;
+  return `<div class="examples" dir="auto">${lines.map((l, i) =>
+    `<p>${esc(l)}${i === lines.length - 1 ? btn : ""}</p>`).join("")}</div>`;
 }
 function listen(w) {
   const english = (w.lang || "en").startsWith("en");
@@ -995,7 +997,7 @@ screens["/quiz"] = async ({ params }) => {
         <p class="muted">${esc(w.phonetic)} ${canListen(w) ? `<button class="ghost small" id="listen" aria-label="Listen">🔊</button>` : ""}</p>
         <div id="answer" hidden>
           ${w.meaning ? `<p class="quiz-meaning" dir="auto">${esc(w.meaning)}</p>` : `<p class="muted small">No meaning or note added – did you remember it? You can add one with “Edit” on the Words page.</p>`}
-          ${w.example ? `<p class="muted">${exampleHtml(w, 'id="say-example"')}</p>` : ""}
+          ${w.example ? `<div class="muted">${exampleHtml(w, 'id="say-example"')}</div>` : ""}
           ${pictureHtml(w)}
           <div class="quiz-actions">
             <button class="bad" id="forgot">✗ Forgot</button>

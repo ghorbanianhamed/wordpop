@@ -115,6 +115,10 @@ button.small { min-height: 34px; padding: 6px 10px; font-size: .85rem; }
 #list.selecting .word-item summary { justify-content: flex-start; }
 #list.selecting .word-item summary .box-badge { margin-left: auto; }
 .select-bar { margin-bottom: 8px; }
+/* Examples: one per line, aligned to the start (left for English, right for Arabic/Hebrew), italic */
+.examples { text-align: start; font-style: italic; }
+.examples p { margin: 0 0 4px; overflow-wrap: anywhere; }
+.examples p:last-child { margin-bottom: 0; }
 /* Pictures */
 .entry-pic { display: block; max-width: 100%; max-height: 260px; margin: 0 auto; border-radius: 12px; object-fit: contain; }
 .entry-pic-btn { display: block; margin: 10px auto 0; padding: 0; min-height: 0; background: none !important; border: 0 !important; cursor: zoom-in; max-width: 100%; }
