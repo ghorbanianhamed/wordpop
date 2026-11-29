@@ -522,7 +522,31 @@ async function shrinkPicture(file) {
 }
 const pictureUrl = (w) => `/api/words/${w.id}/image?v=${encodeURIComponent(w.image_updated_at)}`;
 const pictureHtml = (w) => (w.image_updated_at
-  ? `<img class="entry-pic" src="${pictureUrl(w)}" alt="Picture for ${esc(w.text)}" loading="lazy" />` : "");
+  ? `<button type="button" class="entry-pic-btn" aria-label="Show the picture bigger">
+      <img class="entry-pic" src="${pictureUrl(w)}" alt="Picture for ${esc(w.text)}" loading="lazy" /></button>` : "");
+
+// Tap a picture to see it full-screen; tap anywhere, ✕ or Esc closes it.
+function openPicture(src, alt) {
+  const overlay = document.createElement("div");
+  overlay.className = "pic-zoom";
+  overlay.setAttribute("role", "dialog"); overlay.setAttribute("aria-modal", "true"); overlay.setAttribute("aria-label", alt);
+  overlay.innerHTML = `<img src="${esc(src)}" alt="${esc(alt)}" />
+    <button type="button" class="pic-zoom-close" aria-label="Close">✕</button>`;
+  const close = () => { overlay.remove(); document.body.classList.remove("no-scroll"); document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  overlay.onclick = close;
+  document.addEventListener("keydown", onKey);
+  document.body.appendChild(overlay); document.body.classList.add("no-scroll");
+  overlay.querySelector(".pic-zoom-close").focus();
+}
+// One listener for every picture on any screen (flashcards, quiz).
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest(".entry-pic-btn");
+  if (!btn) return;
+  e.preventDefault(); e.stopPropagation();
+  const img = btn.querySelector("img");
+  openPicture(img.currentSrc || img.src, img.alt);
+});
 async function uploadPicture(wordId, blob) {
   return api(`/api/words/${wordId}/image`, { method: "PUT", raw: blob });
 }
