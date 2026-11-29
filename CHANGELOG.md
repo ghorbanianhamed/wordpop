@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 ### Added
+- Tap a picture on a flashcard or quiz card to see it full-screen; tap anywhere, ✕ or Esc to close
 - **Pictures for entries**: add a picture after the example (camera or gallery) when adding or editing an entry; it's shrunk in the browser to about 1000 px JPEG (which also removes GPS and other hidden data), stored privately in the database (new `word_images` table, nullable `words.image_updated_at`), shown on the flashcard and with the quiz answer, and can be changed or removed. Limits: 600 KB per picture, 1,000 per user. Privacy page and Google Play Data safety updated
 - **Rename categories and change their colour** on the Categories page (✎); a name you already use gets a clear message instead of an error
 - **Ready for Google Play** (Trusted Web Activity): `/.well-known/assetlinks.json` from `ANDROID_PACKAGE_NAME` / `ANDROID_SHA256_CERT_FINGERPRINTS`, an account-deletion page, the Play version detected from `?source=play` or the Android referrer (WordPop Plus isn't sold there; subscribers keep it), a step-by-step guide with store texts and Data safety answers, a feature graphic and six 1080×1920 screenshots in `docs/google-play/`
