@@ -95,6 +95,7 @@ class WordOut(BaseModel):
     times_wrong: int
     created_at: datetime
     categories: list[CategoryRef]
+    image_updated_at: datetime | None = None  # set when the entry has a picture
 
 
 class SettingsOut(BaseModel):

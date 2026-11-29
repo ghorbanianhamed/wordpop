@@ -17,7 +17,7 @@ const forgetSignedInHere = () => { try { localStorage.removeItem(SIGNED_IN_KEY);
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-async function api(path, { method = "GET", body } = {}) {
+async function api(path, { method = "GET", body, raw } = {}) {
   // The free server sleeps when unused; if a request is slow, say so instead of looking frozen.
   const slow = setTimeout(() => showWaking(true), 2500);
   let res;
@@ -27,8 +27,8 @@ async function api(path, { method = "GET", body } = {}) {
         res = await fetch(path, {
           method,
           credentials: "same-origin",
-          headers: body ? { "Content-Type": "application/json" } : {},
-          body: body ? JSON.stringify(body) : undefined,
+          headers: raw ? { "Content-Type": raw.type } : body ? { "Content-Type": "application/json" } : {},
+          body: raw || (body ? JSON.stringify(body) : undefined),
         });
       } catch (e) {
         if (attempt >= 5) throw new Error("Can't reach WordPop. Check your internet connection and try again.");
@@ -282,6 +282,7 @@ screens["/words"] = async ({ params }) => {
           <textarea id="w-meaning" rows="2"></textarea></div>
         <div><label for="w-example">Example <span class="muted small">(optional – press Enter for another example)</span></label>
           <textarea id="w-example" rows="2" autocapitalize="sentences"></textarea></div>
+        <div><label>Picture <span class="muted small">(optional)</span></label><div id="w-pic"></div></div>
         <div><label>Categories</label>${catChips([], "newcat")}</div>
         <p class="error" id="add-err" hidden></p>
         <div class="row add-actions"><button class="grow" type="submit">Save word</button>
@@ -309,9 +310,10 @@ screens["/words"] = async ({ params }) => {
   bindToggleChips($view, "newcat");
   const text = document.getElementById("w-text"), meaning = document.getElementById("w-meaning"), example = document.getElementById("w-example");
 
+  const newPicture = pictureControl(document.getElementById("w-pic"));
   // Cancel: empty the form and start again (nothing is saved).
   document.getElementById("add-cancel").onclick = () => {
-    text.value = ""; meaning.value = ""; example.value = "";
+    text.value = ""; meaning.value = ""; example.value = ""; newPicture.reset();
     $view.querySelectorAll('[data-newcat][aria-pressed="true"]').forEach((c) => c.setAttribute("aria-pressed", "false"));
     document.getElementById("add-err").hidden = true;
     $view.querySelector(".share-note")?.remove();
@@ -340,8 +342,13 @@ screens["/words"] = async ({ params }) => {
     const err = document.getElementById("add-err"); err.hidden = true;
     const btn = e.submitter; btn.disabled = true; btn.textContent = "Saving…";
     try {
-      await api("/api/words", { method: "POST", body: {
+      const saved = await api("/api/words", { method: "POST", body: {
         text: text.value, meaning: meaning.value, example: example.value, category_ids: pressedIds($view, "newcat") } });
+      const { blob } = newPicture.get();
+      if (blob) {
+        try { await uploadPicture(saved.id, blob); }
+        catch (pe) { toast(`Saved, but the picture wasn't: ${pe.message}`); }
+      }
       toast("Saved ✓");
       const firstWord = words.length === 0;
       await screens["/words"]({ params });
@@ -489,6 +496,60 @@ function sayText(text, lang) {
   }
   if (english) maybeTellTrialEnded();
   if (canSpeak) speak(text, lang);
+}
+
+// ---------- pictures ----------
+// Pictures are shrunk in the browser before upload (about 1000 px, JPEG): small enough for the
+// database, and drawing them on a canvas also drops hidden data such as the GPS location.
+const PIC_MAX = 1024;
+async function shrinkPicture(file) {
+  if (!file.type.startsWith("image/")) throw new Error("Please choose a picture");
+  let source;
+  try { source = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+  catch {
+    source = await new Promise((resolve, reject) => {
+      const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error("Couldn't open that picture"));
+      img.src = URL.createObjectURL(file);
+    });
+  }
+  const scale = Math.min(1, PIC_MAX / Math.max(source.width, source.height));
+  const canvas = Object.assign(document.createElement("canvas"), {
+    width: Math.round(source.width * scale), height: Math.round(source.height * scale) });
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height); // transparent PNGs get a white background
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
+}
+const pictureUrl = (w) => `/api/words/${w.id}/image?v=${encodeURIComponent(w.image_updated_at)}`;
+const pictureHtml = (w) => (w.image_updated_at
+  ? `<img class="entry-pic" src="${pictureUrl(w)}" alt="Picture for ${esc(w.text)}" loading="lazy" />` : "");
+async function uploadPicture(wordId, blob) {
+  return api(`/api/words/${wordId}/image`, { method: "PUT", raw: blob });
+}
+
+// A small "add / change / remove picture" control. Returns { get(): {blob, removed} }.
+function pictureControl(root, existingUrl = "") {
+  root.innerHTML = `
+    <div class="pic-preview" ${existingUrl ? "" : "hidden"}><img alt="Chosen picture" src="${existingUrl}" />
+      <button type="button" class="ghost small pic-remove" aria-label="Remove picture">✕</button></div>
+    <label class="btn ghost small pic-pick">📷 <span>${existingUrl ? "Change picture" : "Add picture"}</span>
+      <input type="file" accept="image/*" hidden /></label>`;
+  const input = root.querySelector("input"), preview = root.querySelector(".pic-preview"), img = preview.querySelector("img");
+  let blob = null, removed = false;
+  input.onchange = async () => {
+    const file = input.files[0]; if (!file) return;
+    try {
+      blob = await shrinkPicture(file); removed = false;
+      img.src = URL.createObjectURL(blob); preview.hidden = false;
+      root.querySelector(".pic-pick span").textContent = "Change picture";
+    } catch (e) { toast(e.message); }
+    input.value = "";
+  };
+  root.querySelector(".pic-remove").onclick = () => {
+    blob = null; removed = true; preview.hidden = true; img.removeAttribute("src");
+    root.querySelector(".pic-pick span").textContent = "Add picture";
+  };
+  return { get: () => ({ blob, removed }), reset: () => root.querySelector(".pic-remove").click() };
 }
 
 function exampleHtml(w, attr) {
@@ -751,6 +812,7 @@ function wordItem(w) {
     <div class="stack card-back">
       ${w.meaning ? `<div class="keep-lines" dir="auto">${esc(w.meaning)}</div>` : ""}
       ${w.example ? `<div class="muted">${exampleHtml(w, `data-say-example="${w.id}"`)}</div>` : ""}
+      ${pictureHtml(w)}
       ${w.categories.length ? `<div class="chips">${w.categories.map((c) => `<span class="chip"><span class="dot" style="background:${esc(c.color)}"></span>${esc(c.name)}</span>`).join("")}</div>` : ""}
       <div class="row card-actions">
         ${canListen(w) ? `<button class="ghost small" data-listen="${w.id}">🔊 Listen</button>` : ""}
@@ -776,14 +838,19 @@ function bindWordItems(words, params) {
       <div><label>Text</label><textarea data-f="text" rows="2" maxlength="500">${esc(w.text)}</textarea></div>
       <div><label>Meaning or note</label><textarea data-f="meaning">${esc(w.meaning)}</textarea></div>
       <div><label>Examples <span class="muted small">(one per line)</span></label><textarea data-f="example" rows="2" autocapitalize="sentences">${esc(w.example)}</textarea></div>
+      <div><label>Picture</label><div data-editpic></div></div>
       <div><label>Categories</label>${catChips(w.categories.map((c) => c.id), "editcat")}</div>
       <div class="row"><button class="small" data-save>Save</button><button class="ghost small" data-cancel>Cancel</button></div>`;
     bindToggleChips(box, "editcat");
+    const picture = pictureControl(box.querySelector("[data-editpic]"), w.image_updated_at ? pictureUrl(w) : "");
     box.querySelector("[data-cancel]").onclick = () => screens["/words"]({ params });
     box.querySelector("[data-save]").onclick = async () => {
       const f = (n) => box.querySelector(`[data-f="${n}"]`).value;
       try {
         await api(`/api/words/${w.id}`, { method: "PATCH", body: { text: f("text"), meaning: f("meaning"), example: f("example"), category_ids: pressedIds(box, "editcat") } });
+        const { blob, removed } = picture.get();
+        if (blob) await uploadPicture(w.id, blob);
+        else if (removed && w.image_updated_at) await api(`/api/words/${w.id}/image`, { method: "DELETE" });
         toast("Saved ✓"); screens["/words"]({ params });
       } catch (e) { toast(e.message); }
     };
@@ -905,6 +972,7 @@ screens["/quiz"] = async ({ params }) => {
         <div id="answer" hidden>
           ${w.meaning ? `<p class="quiz-meaning" dir="auto">${esc(w.meaning)}</p>` : `<p class="muted small">No meaning or note added – did you remember it? You can add one with “Edit” on the Words page.</p>`}
           ${w.example ? `<p class="muted">${exampleHtml(w, 'id="say-example"')}</p>` : ""}
+          ${pictureHtml(w)}
           <div class="quiz-actions">
             <button class="bad" id="forgot">✗ Forgot</button>
             <button class="good" id="knew">✓ I knew it</button>

@@ -69,6 +69,9 @@ class Settings:
         self.android_cert_fingerprints: list[str] = [
             f.strip().upper() for f in fingerprints.split(",") if f.strip()
         ]
+        # Pictures for entries (stored in the database, resized in the browser first).
+        self.image_max_bytes: int = int(os.getenv("IMAGE_MAX_BYTES") or 600_000)
+        self.images_per_user: int = int(os.getenv("IMAGES_PER_USER") or 1000)
         self.dictionary_api: str = os.getenv(
             "DICTIONARY_API", "https://api.dictionaryapi.dev/api/v2/entries/en/"
         )

@@ -125,10 +125,16 @@ class Word(Base):
     last_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # When this word was last sent as a notification (used to rotate reminders).
     last_notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set while the entry has a picture (also its version, so browsers can cache it).
+    image_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     user: Mapped[User] = relationship(back_populates="words")
     categories: Mapped[list[Category]] = relationship(
         secondary=word_categories, back_populates="words"
+    )
+    # Kept in its own table so listing entries never loads picture data.
+    image: Mapped["WordImage | None"] = relationship(
+        back_populates="word", cascade="all, delete-orphan", uselist=False
     )
 
     @property
@@ -198,3 +204,18 @@ class TtsClip(Base):
     audio: Mapped[bytes] = mapped_column(LargeBinary)
     created_by: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class WordImage(Base):
+    """A picture for an entry (shown after the example). Resized in the browser before upload."""
+
+    __tablename__ = "word_images"
+
+    word_id: Mapped[int] = mapped_column(ForeignKey("words.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    mime: Mapped[str] = mapped_column(String(20))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    size: Mapped[int] = mapped_column(Integer)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    word: Mapped[Word] = relationship(back_populates="image")
