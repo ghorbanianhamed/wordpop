@@ -116,6 +116,7 @@ WordPop shows it to you on your phone at the times you choose, then quizzes you 
 - **Categories** – an entry can belong to several; **10 ready-made categories** (Vocabulary, Phrasal Verbs, Idioms, Casual, Motivation, Math Formulas, Poems, French, Chinese and Hindi basics) start empty, so everyone builds their own list
 - **Select & delete many** – tick entries (or *Select all* for the current search or category) and delete them in one go
 - **Flashcard view** – opening an entry shows it as an amber flashcard: the entry, a fold line, then the meaning
+- **Pictures** – add a picture after the example (camera or gallery); it's shrunk on the phone before upload (GPS data removed), shown on the flashcard and with the quiz answer, and visible only to you
 
 ### Listen and pronounce
 - **Listen to every entry and example** – with the phone's own voice in the entry's language (recognised from its script, or from a category such as *French Basics*)
@@ -198,6 +199,7 @@ erDiagram
     users ||--o{ review_events : answers
     users ||--o{ password_reset_tokens : requests
     users ||--o{ tts_clips : "generated"
+    words ||--o| word_images : "has picture"
     words }o--o{ categories : "word_categories"
     words ||--o{ review_events : "reviewed in"
 ```
@@ -275,6 +277,7 @@ ruff check .
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY`, `STRIPE_PUBLISHABLE_KEY` | WordPop Plus payments |
 | `ANDROID_PACKAGE_NAME`, `ANDROID_SHA256_CERT_FINGERPRINTS` | the Google Play app (Digital Asset Links) |
 | `PLUS_PRICE_MONTHLY_LABEL`, `PLUS_PRICE_YEARLY_LABEL`, `PLUS_TRIAL_DAYS`, `TTS_DAILY_LIMIT` | optional tuning (prices shown in the app, trial length, voice clips per user per day) |
+| `IMAGE_MAX_BYTES`, `IMAGES_PER_USER` | optional limits for pictures (default 600 KB each, 1,000 per user) |
 
 ## API
 
@@ -285,6 +288,7 @@ Interactive documentation: **[wordpopapp.onrender.com/docs](https://wordpopapp.o
 | Auth | `POST /api/auth/signup` · `login` · `logout` · `forgot-password` · `reset-password` · `GET/DELETE /api/auth/me` |
 | Words | `GET/POST /api/words` · `PATCH/DELETE /api/words/{id}` · `POST /api/words/delete-many` · `GET /api/dictionary/{word}` |
 | Import & export | `GET /api/words/export` (CSV) · `POST /api/words/import` |
+| Pictures | `PUT/GET/DELETE /api/words/{id}/image` (JPEG, PNG or WebP; owner only) |
 | Categories | `GET/POST /api/categories` · `PATCH/DELETE /api/categories/{id}` |
 | Quiz | `GET /api/quiz/next` · `POST /api/quiz/answer` |
 | Settings & progress | `GET/PUT /api/me/settings` · `POST /api/me/pause` · `GET /api/me/progress` |

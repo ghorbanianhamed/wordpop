@@ -149,11 +149,12 @@ No ads and no selling of your data. Delete your account and everything in it at 
 |---|---|---|---|
 | Personal info → **Email address** | Yes | Required | Account management, App functionality |
 | App activity → **Other user-generated content** (entries, categories) | Yes | Required | App functionality |
+| Photos and videos → **Photos** (pictures added to entries) | Yes | Optional | App functionality |
 | App activity → **App interactions** (quiz answers, last active) | Yes | Required | App functionality, Analytics |
 | Device or other IDs → **push notification address** | Yes | Optional | App functionality |
 | Financial info → **Purchase history** (WordPop Plus status for web subscribers) | Yes | Optional | App functionality |
 
-Not collected: location, contacts, photos, audio, files, health, messages, payment card details (handled
+Not collected: location, contacts, videos, audio, files, health, messages, payment card details (handled
 by Stripe on the website, never in the app).
 
 ## 7. Closed test (required for new personal accounts)
