@@ -48,3 +48,24 @@ def test_old_sentence_pronunciations_are_cleared(user_client, session_factory):
         db.get(Word, wid).phonetic = "/brɪŋ ˈɛvriˌbɑdi təˈgɛðər/"
         db.commit()
     assert user_client.get("/api/words").json()[0]["phonetic"] == ""
+
+
+# Persian and Arabic share a script; these letters exist only in Persian (pe, gaf).
+PE, GAF = "پ", "گ"
+ARABIC_WORD = "مرحبا"
+
+
+def test_persian_is_told_apart_from_arabic():
+    assert language_of(ARABIC_WORD) == "ar-SA"
+    assert language_of(ARABIC_WORD + PE) == "fa-IR"
+
+
+def test_mixed_entries_are_split_by_language():
+    from app.pronunciation import segments
+
+    mixed = f"Test at all departments {ARABIC_WORD}{GAF}"
+    assert segments(mixed) == [("en-US", "Test at all departments "), ("fa-IR", ARABIC_WORD + GAF)]
+    assert segments("Thank you 谢谢!") == [("en-US", "Thank you "), ("zh-CN", "谢谢!")]
+    assert segments("Bonjour", "fr-FR") == [("fr-FR", "Bonjour")]
+    assert segments("¿Qué? hola") == [("en-US", "¿Qué? hola")]  # Latin text stays one part
+    assert segments("আমি") == [("und", "আমি")]  # Bengali: unknown, not "English"

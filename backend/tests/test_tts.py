@@ -9,7 +9,7 @@ def azure(monkeypatch):
     """Pretend Azure is configured; record what would be sent instead of calling it."""
     calls = []
 
-    def fake(voice, text):
+    def fake(voice, text, lang="en-US"):
         calls.append((voice.azure_name, text))
         return b"ID3-fake-mp3"
 
@@ -74,3 +74,30 @@ def test_ssml_is_escaped(monkeypatch):
     tts.synthesize(tts.VOICES["us-female"], "Tom & Jerry <3")
     assert sent["url"] == "https://eastus.tts.speech.microsoft.com/cognitiveservices/v1"
     assert b"Tom &amp; Jerry &lt;3" in sent["content"] and b"en-US-AvaNeural" in sent["content"]
+
+
+def test_mixed_entry_switches_voices_in_one_recording(user_client, azure):
+    mixed = "Test at all departments مرحباپ"
+    r = user_client.get("/api/tts", params={"text": mixed, "voice": "ca-female", "lang": "fa-IR"})
+    assert r.status_code == 200
+    ssml = tts.ssml_for(tts.VOICES["ca-female"], mixed, "fa-IR")
+    assert "en-CA-ClaraNeural" in ssml and "fa-IR-DilaraNeural" in ssml
+    assert ssml.index("ClaraNeural") < ssml.index("DilaraNeural")  # English first, then Persian
+    # a man's voice gets a man's voice in the other language too
+    assert "fa-IR-FaridNeural" in tts.ssml_for(tts.VOICES["us-male"], mixed, "fa-IR")
+
+
+def test_other_languages_get_natural_voices_and_unknown_ones_fall_back(user_client, azure):
+    assert user_client.get("/api/tts", params={"text": "谢谢", "lang": "zh-CN"}).status_code == 200
+    assert "zh-CN-XiaoxiaoNeural" in tts.ssml_for(tts.VOICES["ca-female"], "谢谢", "zh-CN")
+    assert "fr-FR-DeniseNeural" in tts.ssml_for(tts.VOICES["ca-female"], "Bonjour", "fr-FR")
+    r = user_client.get("/api/tts", params={"text": "আমি", "lang": "bn-BD"})
+    assert r.status_code == 422  # no natural voice: the app uses the phone's voice instead
+    langs = user_client.get("/api/tts/voices").json()["languages"]
+    assert "fa-IR" in langs and "en" in langs
+
+
+def test_english_clips_keep_their_cache_key(user_client, azure):
+    user_client.get("/api/tts", params={"text": "Obviously"})
+    user_client.get("/api/tts", params={"text": "Obviously", "lang": "en-US"})
+    assert len(azure) == 1
