@@ -243,6 +243,9 @@ pytest -q
 ruff check .
 ```
 
+`tests/test_db_postgres.py` checks that several copies of the app can start at once on PostgreSQL; it runs
+when `TEST_POSTGRES_URL` points to an empty test database and is skipped otherwise.
+
 ## Deploy (free tiers)
 
 1. **Database** – create a project on [Neon](https://neon.com) and copy its connection string.
