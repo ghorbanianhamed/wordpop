@@ -128,6 +128,7 @@ WordPop shows it to you on your phone at the times you choose, then quizzes you 
 - **Pay inside the app** – Stripe's payment form opens in a box over Settings (Stripe embedded checkout), with Stripe's own page as a fallback
 - **Self-service** – change plan, update the card or cancel in the Stripe Customer Portal; deleting the account cancels the subscription
 - **Always in sync** – a signed Stripe webhook keeps each account's Plus status up to date; the ▶ samples stay free for everyone
+- **Plus codes** – the owner creates codes on the admin page (1 month, 3 months, 1 year or forever; for one person or a group; optional last day) and sends them; people enter them in **Settings → Voice → Have a code?** to get Plus free, no card needed. Each person can use a code once, and guessing is limited
 
 ### App, accounts and privacy
 - **Installable app (PWA)** – Home Screen icon, opens instantly from cache, updates itself on the next open, step-by-step iPhone install guide
@@ -200,6 +201,8 @@ erDiagram
     users ||--o{ password_reset_tokens : requests
     users ||--o{ tts_clips : "generated"
     words ||--o| word_images : "has picture"
+    plus_codes ||--o{ plus_code_redemptions : "redeemed as"
+    users ||--o{ plus_code_redemptions : redeems
     words }o--o{ categories : "word_categories"
     words ||--o{ review_events : "reviewed in"
 ```
@@ -293,6 +296,7 @@ Interactive documentation: **[wordpopapp.onrender.com/docs](https://wordpopapp.o
 | Quiz | `GET /api/quiz/next` · `POST /api/quiz/answer` |
 | Settings & progress | `GET/PUT /api/me/settings` · `POST /api/me/pause` · `GET /api/me/progress` |
 | Voices | `GET /api/tts/voices` · `GET /api/tts?text=…&voice=ca-female` (MP3, cached) |
+| Plus codes | `POST /api/plus/redeem` · `GET/POST /api/admin/codes` · `PATCH /api/admin/codes/{id}` (admin) |
 | WordPop Plus | `GET /api/billing/status` · `POST /api/billing/checkout` · `POST /api/billing/portal` · `POST /api/billing/webhook` (Stripe) |
 | Push | `GET /api/push/public-key` · `POST /api/push/subscribe` · `unsubscribe` · `test` |
 | Ready-made categories | `GET /api/starter-lists` · `POST /api/starter-lists/{key}/import` |

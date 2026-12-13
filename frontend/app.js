@@ -671,6 +671,10 @@ function plusPanel(b) {
       <button class="small" type="button" data-plan="yearly">${esc(b.prices.yearly)} / year <span class="save">save 16%</span></button></div>
     <p class="small muted">Renews automatically, cancel any time. <a href="/terms.html">Terms</a></p>`;
   if (b.reason === "admin") return `<div class="plus-box"><p>⭐ <b>WordPop Plus</b> – included for admins.</p></div>`;
+  if (b.reason === "code") {
+    return `<div class="plus-box"><p>⭐ <b>WordPop Plus</b> · free with a code<br>
+      <span class="small muted">${b.code_forever ? "No end date" : `Until ${date(b.code_until)}`}</span></p>${codeBox()}</div>`;
+  }
   if (b.reason === "subscription") {
     return `<div class="plus-box"><p>⭐ <b>WordPop Plus</b> · ${b.plan === "yearly" ? "yearly" : "monthly"}<br>
       <span class="small muted">${b.cancel_at_period_end ? "Ends" : "Renews"} ${b.renews_at ? date(b.renews_at) : ""}</span></p>
@@ -679,21 +683,39 @@ function plusPanel(b) {
   if (b.reason === "trial") {
     const days = Math.max(1, Math.ceil((new Date(b.trial_ends_at) - Date.now()) / 86400000));
     return `<div class="plus-box"><p>🎁 <b>Free trial</b> – ${days} day${days === 1 ? "" : "s"} left.
-      <span class="small muted">Keep the natural voices with WordPop Plus:</span></p>${buy}</div>`;
+      <span class="small muted">Keep the natural voices with WordPop Plus:</span></p>${buy}${codeBox()}</div>`;
   }
   if (!b.trial_started) {
     return `<div class="plus-box"><p>🎁 <b>Try the natural voices free for ${b.trial_days} days.</b>
       <span class="small muted">The trial starts the first time you tap Listen – no card needed. Tap ▶ to hear each voice.</span></p>
-      <p class="small muted">Already sure? Get WordPop Plus now:</p>${buy}</div>`;
+      <p class="small muted">Already sure? Get WordPop Plus now:</p>${buy}${codeBox()}</div>`;
   }
   return `<div class="plus-box"><p>Your free trial has ended. <b>Get WordPop Plus</b> to keep the natural voices –
-    until then, your phone's voice reads your entries.</p>${buy}
+    until then, your phone's voice reads your entries.</p>${buy}${codeBox()}
     ${b.can_manage ? `<button class="ghost small" type="button" id="plus-manage">Manage subscription</button>` : ""}</div>`;
+}
+
+// "Have a code?" – redeem a WordPop Plus code the owner gave you (no card needed).
+const codeBox = () => `<details class="code-box"><summary class="small">🎟 Have a code?</summary>
+    <form class="row" data-redeem><input name="code" placeholder="e.g. WP-7KQ4-M2XD" autocomplete="off"
+      autocapitalize="characters" spellcheck="false" maxlength="60" required aria-label="Code" class="grow" style="width:auto" />
+      <button class="small" type="submit">Redeem</button></form></details>`;
+function bindRedeem() {
+  $view.querySelectorAll("[data-redeem]").forEach((form) => (form.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = form.querySelector("button"); btn.disabled = true;
+    try {
+      const st = await api("/api/plus/redeem", { method: "POST", body: { code: form.code.value } });
+      toast(st.code_forever ? "🎉 WordPop Plus is on – no end date" :
+        `🎉 WordPop Plus is on until ${new Date(st.code_until).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}`);
+      await loadTts(true); screens["/settings"]({ params: new URLSearchParams() });
+    } catch (ex) { toast(ex.message); btn.disabled = false; form.code.focus(); }
+  }));
 }
 
 // In the Google Play app: show the status, never a way to buy.
 function playPlusPanel(b) {
-  if (b.reason === "admin" || b.reason === "subscription") {
+  if (b.reason === "admin" || b.reason === "subscription" || b.reason === "code") {
     return `<div class="plus-box"><p>⭐ <b>WordPop Plus</b> is active on your account.</p></div>`;
   }
   if (b.reason === "trial") {
@@ -1166,7 +1188,7 @@ screens["/settings"] = async ({ params } = {}) => {
     try { await navigator.clipboard.writeText(`${location.origin}/?text=`); toast("Copied ✓"); }
     catch { toast("Press and hold the address to copy it"); }
   };
-  if (tts.available) { bindNaturalVoices(); bindPlus(); }
+  if (tts.available) { bindNaturalVoices(); bindPlus(); bindRedeem(); }
   if (params?.get("plus") === "success") { history.replaceState(null, "", "#/settings"); welcomeToPlus(); }
 
   document.getElementById("save-settings").onclick = async () => {
@@ -1213,8 +1235,75 @@ screens["/admin"] = async () => {
       <tr><td>Came back after 7 days</td><td>${pct(s.retention_day_7_pct)}</td></tr>
       <tr><td>Came back after 28 days</td><td>${pct(s.retention_day_28_pct)}</td></tr>
     </table></div>
+    <div class="card stack" id="codes-card">
+      <h2>WordPop Plus codes</h2>
+      <p class="small muted">Give someone WordPop Plus free. They enter the code in Settings → Voice → “Have a code?” – no card needed.</p>
+      <form id="new-code" class="stack">
+        <div class="row">
+          <div class="grow"><label for="code-days">Free for</label><select id="code-days">
+            <option value="30">1 month</option><option value="90">3 months</option><option value="365" selected>1 year</option><option value="">Forever</option></select></div>
+          <div class="grow"><label for="code-uses">People who can use it</label><input id="code-uses" type="number" min="1" max="100000" value="1" /></div>
+        </div>
+        <div class="row">
+          <div class="grow"><label for="code-text">Code <span class="muted small">(optional)</span></label><input id="code-text" placeholder="made up for you, e.g. WP-7KQ4-M2XD" maxlength="40" autocapitalize="characters" /></div>
+          <div class="grow"><label for="code-expires">Redeem by <span class="muted small">(optional)</span></label><input id="code-expires" type="date" /></div>
+        </div>
+        <div><label for="code-note">Note <span class="muted small">(only you see it, e.g. who it's for)</span></label><input id="code-note" maxlength="200" /></div>
+        <button class="block" type="submit">Create code</button>
+      </form>
+      <div id="new-code-result"></div>
+      <div id="codes-list"><p class="muted small">Loading codes…</p></div>
+    </div>
     <a href="#/settings">← Back to settings</a>`;
+  bindCodesAdmin();
 };
+
+const codeShareText = (c) => `Here's a free WordPop Plus code for you: ${c.code}\n` +
+  `Open ${location.origin}, sign in, then go to Settings → Voice → “Have a code?” and enter it.`;
+const codeLength = (c) => (c.days == null ? "forever" : c.days % 365 === 0 ? `${c.days / 365} year${c.days === 365 ? "" : "s"}`
+  : c.days % 30 === 0 ? `${c.days / 30} month${c.days === 30 ? "" : "s"}` : `${c.days} days`);
+
+async function bindCodesAdmin() {
+  const list = document.getElementById("codes-list"), result = document.getElementById("new-code-result");
+  const draw = async () => {
+    const codes = await api("/api/admin/codes");
+    list.innerHTML = codes.length ? `<table class="simple codes">
+      <tr><th>Code</th><th>Free for</th><th>Used</th><th></th></tr>
+      ${codes.map((c) => `<tr class="${c.active ? "" : "muted"}">
+        <td><b>${esc(c.code)}</b>${c.note ? `<br><span class="small muted">${esc(c.note)}</span>` : ""}
+          ${c.expires_at ? `<br><span class="small muted">redeem by ${new Date(c.expires_at).toLocaleDateString()}</span>` : ""}</td>
+        <td>${codeLength(c)}</td><td>${c.uses}/${c.max_uses}</td>
+        <td><button class="ghost small" data-copycode="${c.id}">Copy</button>
+          <button class="${c.active ? "danger" : "ghost"} small" data-togglecode="${c.id}">${c.active ? "Disable" : "Enable"}</button></td>
+      </tr>`).join("")}</table>` : `<p class="muted small">No codes yet.</p>`;
+    list.querySelectorAll("[data-copycode]").forEach((b) => (b.onclick = () => copyText(codeShareText(codes.find((c) => c.id === Number(b.dataset.copycode))))));
+    list.querySelectorAll("[data-togglecode]").forEach((b) => (b.onclick = async () => {
+      const c = codes.find((x) => x.id === Number(b.dataset.togglecode));
+      await api(`/api/admin/codes/${c.id}`, { method: "PATCH", body: { active: !c.active } });
+      toast(c.active ? "Code disabled" : "Code enabled"); draw();
+    }));
+  };
+  document.getElementById("new-code").onsubmit = async (e) => {
+    e.preventDefault();
+    const days = document.getElementById("code-days").value, expires = document.getElementById("code-expires").value;
+    try {
+      const c = await api("/api/admin/codes", { method: "POST", body: {
+        code: document.getElementById("code-text").value, days: days ? Number(days) : null,
+        max_uses: Number(document.getElementById("code-uses").value || 1),
+        expires_on: expires || null, note: document.getElementById("code-note").value } });
+      result.innerHTML = `<div class="plus-box"><p>🎟 New code: <b class="big-code">${esc(c.code)}</b><br>
+        <span class="small muted">${c.days == null ? "Free forever" : `Free for ${codeLength(c)}`} · ${c.max_uses === 1 ? "one person" : `up to ${c.max_uses} people`}</span></p>
+        <button class="small" type="button" id="copy-new-code">Copy message to send</button></div>`;
+      document.getElementById("copy-new-code").onclick = () => copyText(codeShareText(c));
+      e.target.reset(); draw();
+    } catch (ex) { toast(ex.message); }
+  };
+  draw();
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); toast("Copied ✓ – paste it in a message"); }
+  catch { prompt("Copy this message:", text); }
+}
 
 // ---------- push notifications ----------
 function b64ToUint8(b64) {

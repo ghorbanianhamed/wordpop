@@ -64,6 +64,8 @@ class User(Base):
     plus_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     plus_cancel_at_period_end: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     voice_trial_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # WordPop Plus given free with a code, until this moment (far future = forever).
+    plus_code_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Reminders for entries that have no category. NULL (accounts made before this
     # setting existed) counts as on.
     notify_uncategorized: Mapped[bool | None] = mapped_column(Boolean, default=True, nullable=True)
@@ -219,3 +221,32 @@ class WordImage(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     word: Mapped[Word] = relationship(back_populates="image")
+
+
+class PlusCode(Base):
+    """A code the owner gives away: it unlocks WordPop Plus free for a while (or forever)."""
+
+    __tablename__ = "plus_codes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(40), unique=True, index=True)  # stored in capitals
+    days: Mapped[int | None] = mapped_column(Integer, nullable=True)  # None = forever
+    max_uses: Mapped[int] = mapped_column(Integer, default=1)
+    uses: Mapped[int] = mapped_column(Integer, default=0)
+    # Last moment the code can be redeemed (None = no end date).
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    note: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PlusCodeRedemption(Base):
+    """Who used which code (each person can use a code once)."""
+
+    __tablename__ = "plus_code_redemptions"
+    __table_args__ = (UniqueConstraint("code_id", "user_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code_id: Mapped[int] = mapped_column(ForeignKey("plus_codes.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    redeemed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
