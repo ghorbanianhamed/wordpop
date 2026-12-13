@@ -662,6 +662,27 @@ function detectPlayApp() {
 }
 const inPlayApp = () => sessionStorageGet(PLAY_KEY) === "1";
 
+// A code link from an email (/?redeem=CODE): remembered through sign-in, then filled in on Settings.
+const REDEEM_KEY = "wordpop.redeem";
+function captureRedeem() {
+  const q = new URLSearchParams(location.search);
+  const code = q.get("redeem");
+  if (!code) return;
+  sessionStorageSet(REDEEM_KEY, code.slice(0, 60));
+  q.delete("redeem");
+  history.replaceState(null, "", location.pathname + (q.toString() ? `?${q}` : "") + "#/settings");
+}
+function fillPendingCode() {
+  const code = sessionStorageGet(REDEEM_KEY);
+  const form = $view.querySelector("[data-redeem]");
+  if (!code || !form) return;
+  sessionStorageSet(REDEEM_KEY, "");
+  form.closest("details").open = true;
+  form.code.value = code;
+  form.closest(".card").scrollIntoView({ block: "center" });
+  toast("Your code is filled in – tap Redeem");
+}
+
 function plusPanel(b) {
   if (!b?.billing_enabled) return "";
   if (inPlayApp()) return playPlusPanel(b);
@@ -1188,7 +1209,7 @@ screens["/settings"] = async ({ params } = {}) => {
     try { await navigator.clipboard.writeText(`${location.origin}/?text=`); toast("Copied ✓"); }
     catch { toast("Press and hold the address to copy it"); }
   };
-  if (tts.available) { bindNaturalVoices(); bindPlus(); bindRedeem(); }
+  if (tts.available) { bindNaturalVoices(); bindPlus(); bindRedeem(); fillPendingCode(); }
   if (params?.get("plus") === "success") { history.replaceState(null, "", "#/settings"); welcomeToPlus(); }
 
   document.getElementById("save-settings").onclick = async () => {
@@ -1235,6 +1256,14 @@ screens["/admin"] = async () => {
       <tr><td>Came back after 7 days</td><td>${pct(s.retention_day_7_pct)}</td></tr>
       <tr><td>Came back after 28 days</td><td>${pct(s.retention_day_28_pct)}</td></tr>
     </table></div>
+    <div class="card stack" id="users-card">
+      <h2>Users <span class="muted small" id="users-total"></span></h2>
+      <div class="row"><input id="users-q" type="search" placeholder="Search by email" class="grow" style="width:auto" />
+        <select id="users-sort" style="width:auto" aria-label="Sort">
+          <option value="newest">Newest</option><option value="active">Recently active</option><option value="entries">Most entries</option></select></div>
+      <div id="users-list"><p class="muted small">Loading…</p></div>
+      <button class="ghost small" id="users-more" type="button" hidden>Show more</button>
+    </div>
     <div class="card stack" id="codes-card">
       <h2>WordPop Plus codes</h2>
       <p class="small muted">Give someone WordPop Plus free. They enter the code in Settings → Voice → “Have a code?” – no card needed.</p>
@@ -1256,13 +1285,67 @@ screens["/admin"] = async () => {
     </div>
     <a href="#/settings">← Back to settings</a>`;
   bindCodesAdmin();
+  bindUsersAdmin();
 };
+
+// "3 days ago", "2 h ago", "just now"
+function ago(iso) {
+  if (!iso) return "never";
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if (s < 90) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  if (s < 86400 * 60) return `${Math.round(s / 86400)} days ago`;
+  return new Date(iso).toLocaleDateString();
+}
+function plusBadge(u) {
+  const d = (iso) => new Date(iso).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+  switch (u.plus) {
+    case "admin": return `<span class="badge">admin</span>`;
+    case "subscription": return `<span class="badge plus">⭐ Plus · ${esc(u.plan || "")}</span>`;
+    case "code": return `<span class="badge plus">🎟 code${u.codes.length ? ` ${esc(u.codes.at(-1))}` : ""} · ${u.code_forever ? "forever" : `until ${d(u.code_until)}`}</span>`;
+    case "trial": return `<span class="badge">trial until ${d(u.trial_ends_at)}</span>`;
+    case "free": return "";
+    default: return u.codes.length ? `<span class="badge muted">code ${esc(u.codes.at(-1))} ended</span>` : "";
+  }
+}
+
+function bindUsersAdmin() {
+  const list = document.getElementById("users-list"), more = document.getElementById("users-more");
+  const q = document.getElementById("users-q"), sort = document.getElementById("users-sort");
+  let offset = 0, timer = null;
+  const load = async (reset) => {
+    if (reset) offset = 0;
+    const params = new URLSearchParams({ q: q.value, sort: sort.value, limit: "50", offset: String(offset) });
+    const r = await api(`/api/admin/users?${params}`);
+    document.getElementById("users-total").textContent = `(${r.total})`;
+    const rows = r.users.map((u) => `<div class="user-row">
+        <div class="row between"><b class="user-email">${esc(u.email)}</b>${plusBadge(u)}</div>
+        <div class="small muted">joined ${new Date(u.created_at).toLocaleDateString()} · active ${ago(u.last_active_at)} ·
+          ${u.entries} ${u.entries === 1 ? "entry" : "entries"} · ${u.notifications ? "🔔 notifications on" : "🔕 no notifications"}</div>
+        ${u.plus === "admin" ? "" : `<button class="ghost small" type="button" data-give="${esc(u.email)}">🎟 Give Plus</button>`}
+      </div>`).join("");
+    if (reset) list.innerHTML = rows || `<p class="muted small">No users found.</p>`;
+    else list.insertAdjacentHTML("beforeend", rows);
+    offset += r.users.length;
+    more.hidden = offset >= r.total;
+    list.querySelectorAll("[data-give]:not([data-bound])").forEach((b) => {
+      b.dataset.bound = "1";
+      b.onclick = () => emailCodeForm(b, { email: b.dataset.give, newCode: true, after: () => load(true) });
+    });
+  };
+  q.oninput = () => { clearTimeout(timer); timer = setTimeout(() => load(true), 300); };
+  sort.onchange = () => load(true);
+  more.onclick = () => load(false);
+  load(true);
+}
 
 const codeShareText = (c) => `Here's a free WordPop Plus code for you: ${c.code}\n` +
   `Open ${location.origin}, sign in, then go to Settings → Voice → “Have a code?” and enter it.`;
 const codeLength = (c) => (c.days == null ? "forever" : c.days % 365 === 0 ? `${c.days / 365} year${c.days === 365 ? "" : "s"}`
   : c.days % 30 === 0 ? `${c.days / 30} month${c.days === 30 ? "" : "s"}` : `${c.days} days`);
 
+let refreshCodes = () => {}; // set by bindCodesAdmin: redraws the codes list
 async function bindCodesAdmin() {
   const list = document.getElementById("codes-list"), result = document.getElementById("new-code-result");
   const draw = async () => {
@@ -1273,10 +1356,13 @@ async function bindCodesAdmin() {
         <td><b>${esc(c.code)}</b>${c.note ? `<br><span class="small muted">${esc(c.note)}</span>` : ""}
           ${c.expires_at ? `<br><span class="small muted">redeem by ${new Date(c.expires_at).toLocaleDateString()}</span>` : ""}</td>
         <td>${codeLength(c)}</td><td>${c.uses}/${c.max_uses}</td>
-        <td><button class="ghost small" data-copycode="${c.id}">Copy</button>
+        <td>${c.active && c.uses < c.max_uses ? `<button class="ghost small" data-emailcode="${c.id}">Email</button>` : ""}
+          <button class="ghost small" data-copycode="${c.id}">Copy</button>
           <button class="${c.active ? "danger" : "ghost"} small" data-togglecode="${c.id}">${c.active ? "Disable" : "Enable"}</button></td>
       </tr>`).join("")}</table>` : `<p class="muted small">No codes yet.</p>`;
     list.querySelectorAll("[data-copycode]").forEach((b) => (b.onclick = () => copyText(codeShareText(codes.find((c) => c.id === Number(b.dataset.copycode))))));
+    list.querySelectorAll("[data-emailcode]").forEach((b) => (b.onclick = () =>
+      emailCodeForm(b.closest("tr").querySelector("td"), { codeId: Number(b.dataset.emailcode), after: draw })));
     list.querySelectorAll("[data-togglecode]").forEach((b) => (b.onclick = async () => {
       const c = codes.find((x) => x.id === Number(b.dataset.togglecode));
       await api(`/api/admin/codes/${c.id}`, { method: "PATCH", body: { active: !c.active } });
@@ -1298,8 +1384,44 @@ async function bindCodesAdmin() {
       e.target.reset(); draw();
     } catch (ex) { toast(ex.message); }
   };
+  refreshCodes = draw;
   draw();
 }
+// A small inline form under a user or a code: send a code by email.
+//   { email, newCode: true } -> make a personal code (choose how long) and email it
+//   { codeId }                -> email an existing code to an address you type
+function emailCodeForm(anchor, { email = "", newCode = false, codeId = null, after = () => {} }) {
+  const host = anchor.closest(".user-row") || anchor;
+  host.querySelector(".give-form")?.remove();
+  host.insertAdjacentHTML("beforeend", `<form class="give-form stack">
+      ${newCode ? `<div class="row"><label class="small grow" for="give-days">Free for</label>
+        <select id="give-days" style="width:auto"><option value="30">1 month</option><option value="90">3 months</option>
+          <option value="365" selected>1 year</option><option value="">Forever</option></select></div>`
+        : `<input type="email" name="email" placeholder="Their email" required value="${esc(email)}" />`}
+      <textarea name="note" rows="2" maxlength="500" placeholder="Personal note (optional), e.g. Thanks for testing WordPop!"></textarea>
+      <div class="row"><button class="small" type="submit">✉️ ${newCode ? `Email a code to ${esc(email)}` : "Send email"}</button>
+        <button class="ghost small" type="button" data-cancelgive>Cancel</button></div></form>`);
+  const form = host.querySelector(".give-form");
+  form.querySelector("[data-cancelgive]").onclick = () => form.remove();
+  (form.email || form.note).focus();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = form.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "Sending…";
+    try {
+      if (newCode) {
+        const days = form.querySelector("#give-days").value;
+        const c = await api("/api/admin/codes/give", { method: "POST", body: { email, days: days ? Number(days) : null, note: form.note.value } });
+        toast(`✉️ Code ${c.code} sent to ${email}`);
+      } else {
+        await api(`/api/admin/codes/${codeId}/send`, { method: "POST", body: { email: form.email.value, note: form.note.value } });
+        toast(`✉️ Code sent to ${form.email.value}`);
+      }
+      form.remove(); after();
+      if (newCode) refreshCodes();
+    } catch (ex) { toast(ex.message); btn.disabled = false; btn.textContent = newCode ? `✉️ Email a code to ${email}` : "✉️ Send email"; }
+  };
+}
+
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); toast("Copied ✓ – paste it in a message"); }
   catch { prompt("Copy this message:", text); }
@@ -1404,7 +1526,8 @@ async function render() {
       return;
     }
   }
-  if (state.user && r.path === "/login") { location.hash = "#/words"; return; }
+  if (state.user && r.path === "/login") { location.hash = sessionStorageGet(REDEEM_KEY) ? "#/settings" : "#/words"; return; }
+  if (state.user && sessionStorageGet(REDEEM_KEY) && r.path !== "/settings") { location.hash = "#/settings"; return; }
   $tabbar.hidden = !state.user || publicRoute;
   $tabbar.querySelectorAll("a").forEach((a) => a.classList.toggle("active", r.path === `/${a.dataset.tab}`));
   const screen = screens[r.path] || screens["/words"];
@@ -1436,5 +1559,6 @@ if ("serviceWorker" in navigator) {
 // When a notification is tapped while the app is open, the service worker asks us to navigate.
 navigator.serviceWorker?.addEventListener("message", (e) => { if (e.data?.type === "navigate") location.hash = e.data.url.replace(/^\/?/, ""); });
 detectPlayApp();
+captureRedeem();
 captureShare();
 render();
