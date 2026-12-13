@@ -120,7 +120,7 @@ WordPop shows it to you on your phone at the times you choose, then quizzes you 
 
 ### Listen and pronounce
 - **Listen to every entry and example** – with the phone's own voice in the entry's language (recognised from its script, or from a category such as *French Basics*)
-- **Natural voices (WordPop Plus)** – Clara, Liam, Ava and Andrew from **Azure AI Speech**; each recording is made once and stored, so replays are instant and free
+- **Natural voices (WordPop Plus)** – Clara, Liam, Ava and Andrew from **Azure AI Speech**; each recording is made once and stored, so replays are instant and free; other languages (French, Spanish, Chinese, Hindi, Arabic and more) get natural voices too, and **mixed-language entries** (e.g. a phrase and its translation) are read part by part, each in its own language
 - **Pronunciation for single words** – an IPA line for English (CMU Pronouncing Dictionary, offline) and pinyin with tone marks for Chinese
 
 ### WordPop Plus (paid)

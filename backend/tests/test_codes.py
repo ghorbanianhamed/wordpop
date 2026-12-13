@@ -62,7 +62,7 @@ def test_group_code_forever_and_natural_voices_unlock(client, monkeypatch):
     monkeypatch.setattr(get_settings(), "azure_speech_key", "k")
     monkeypatch.setattr(get_settings(), "azure_speech_region", "canadacentral")
     from app import tts
-    monkeypatch.setattr(tts, "_synthesize", lambda voice, text: b"mp3")
+    monkeypatch.setattr(tts, "_synthesize", lambda voice, text, lang="en-US": b"mp3")
     for email in ("a@example.com", "b@example.com"):
         as_user(client, email)
         st = client.post("/api/plus/redeem", json={"code": "TESTERS2027"}).json()

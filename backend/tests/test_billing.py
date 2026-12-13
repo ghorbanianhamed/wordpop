@@ -69,7 +69,7 @@ def stripe_on(monkeypatch):
         "azure_speech_key": "k", "azure_speech_region": "canadacentral",
     }.items():
         monkeypatch.setattr(s, key, value)
-    monkeypatch.setattr(tts, "_synthesize", lambda voice, text: b"mp3")
+    monkeypatch.setattr(tts, "_synthesize", lambda voice, text, lang="en-US": b"mp3")
     fake = FakeStripe()
     monkeypatch.setattr(billing, "client", lambda: fake)
     return fake
@@ -98,7 +98,7 @@ def listen(client, text="Obviously"):
 def test_without_stripe_voices_are_free(user_client, monkeypatch):
     monkeypatch.setattr(get_settings(), "azure_speech_key", "k")
     monkeypatch.setattr(get_settings(), "azure_speech_region", "canadacentral")
-    monkeypatch.setattr(tts, "_synthesize", lambda voice, text: b"mp3")
+    monkeypatch.setattr(tts, "_synthesize", lambda voice, text, lang="en-US": b"mp3")
     assert listen(user_client).status_code == 200
     assert user_client.get("/api/billing/status").json()["reason"] == "free"
 

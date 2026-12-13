@@ -449,15 +449,41 @@ function pickVoice(lang) {
 // voice exists or the person chose a voice.
 const preferVoiceForEnglish = () => Boolean(savedVoiceName()) || englishVoices().some((v) => norm(v.lang) === "en-CA");
 
+// A mixed entry (e.g. an English phrase and its translation) is read part by part, each part
+// in its own language - the same split the server uses for the natural voices.
+const LATIN_LANGS = ["en", "fr", "es", "de", "it", "pt", "nl", "tr"];
+const PART_SCRIPTS = [
+  [/[\u3040-\u30ff]/, "ja-JP"], [/[\u4e00-\u9fff\u3400-\u4dbf]/, "zh-CN"], [/[\uac00-\ud7af\u1100-\u11ff]/, "ko-KR"],
+  [/[\u0900-\u097f]/, "hi-IN"], [/[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufeff]/, "arab"],
+  [/[\u0590-\u05ff]/, "he-IL"], [/[\u0400-\u04ff]/, "ru-RU"], [/[\u0370-\u03ff]/, "el-GR"], [/[\u0e00-\u0e7f]/, "th-TH"],
+  [/[A-Za-z\u00c0-\u024f]/, "latin"],
+];
+function textParts(text, lang) {
+  const latin = LATIN_LANGS.includes((lang || "en").split("-")[0]) ? lang || "en-US" : "en-US";
+  const arabic = /[\u067e\u0686\u0698\u06af\u06a9\u06cc]/.test(text) ? "fa-IR" : "ar-SA"; // Persian letters?
+  const parts = [];
+  let pending = "";
+  for (const ch of text) {
+    const hit = PART_SCRIPTS.find(([re]) => re.test(ch));
+    if (!hit) { if (parts.length) parts.at(-1).text += ch; else pending += ch; continue; }
+    const partLang = hit[1] === "latin" ? latin : hit[1] === "arab" ? arabic : hit[1];
+    if (parts.length && parts.at(-1).lang === partLang) parts.at(-1).text += ch;
+    else { parts.push({ lang: partLang, text: (parts.length ? "" : pending) + ch }); pending = ""; }
+  }
+  return parts.length ? parts : [{ lang: latin, text }];
+}
 function speak(text, lang) {
   const synth = window.speechSynthesis;
   synth.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = lang || "en-US";
-  const voice = pickVoice(u.lang);
-  if (voice) { u.voice = voice; u.lang = voice.lang; }
-  u.rate = 0.92;
-  synth.speak(u);
+  for (const part of textParts(text, lang)) { // queued: each part follows the previous one
+    if (!part.text.trim()) continue;
+    const u = new SpeechSynthesisUtterance(part.text);
+    u.lang = part.lang;
+    const voice = pickVoice(u.lang);
+    if (voice) { u.voice = voice; u.lang = voice.lang; }
+    u.rate = 0.92;
+    synth.speak(u);
+  }
 }
 // ---------- natural voices (made on the server) ----------
 // Four natural English voices - Canadian and American, a woman and a man. When they are set
@@ -479,18 +505,20 @@ function maybeTellTrialEnded() {
   toast("Your free trial of the natural voices has ended – see Settings → Voice");
 }
 let playing = null;
-function playNatural(text, voiceId) {
+function playNatural(text, voiceId, lang = "en-US") {
   if (canSpeak) speechSynthesis.cancel();
   playing?.pause();
-  playing = new Audio(`/api/tts?voice=${encodeURIComponent(voiceId)}&text=${encodeURIComponent(text.trim().slice(0, 600))}`);
+  playing = new Audio(`/api/tts?voice=${encodeURIComponent(voiceId)}&lang=${encodeURIComponent(lang)}` +
+    `&text=${encodeURIComponent(text.trim().slice(0, 600))}`);
   return playing.play();
 }
-// Read any text aloud: natural voice for English when available, otherwise the phone's voice.
+// Read any text aloud: the natural voices when available (any language they cover, and mixed
+// entries as one recording); otherwise - or for a language without one - the phone's voice.
 function sayText(text, lang) {
   const english = (lang || "en").startsWith("en"), voiceId = naturalVoice();
-  if (english && voiceId) {
+  if (voiceId) {
     const firstListen = !state.tts.billing?.trial_started;
-    return playNatural(text, voiceId)
+    return playNatural(text, voiceId, lang || "en-US")
       .then(() => firstListen && loadTts(true)) // the free trial may have just started
       .catch(() => { loadTts(true); if (canSpeak) speak(text, lang); });
   }
@@ -587,7 +615,7 @@ function exampleHtml(w, attr) {
 }
 function listen(w) {
   const english = (w.lang || "en").startsWith("en");
-  if (english && naturalVoice()) return sayText(w.text, w.lang);
+  if (naturalVoice()) return sayText(w.text, w.lang);
   if (w.audio_url && !(canSpeak && english && preferVoiceForEnglish())) {
     return new Audio(w.audio_url).play().catch(() => canSpeak && speak(w.text, w.lang));
   }
