@@ -2,6 +2,7 @@
 free for a while or forever - no card needed.
 """
 
+import logging
 import re
 import secrets
 import time
@@ -24,6 +25,7 @@ from ..security import get_current_user, require_admin
 from ..srs import as_utc
 
 router = APIRouter(prefix="/api", tags=["WordPop Plus codes"])
+log = logging.getLogger("wordpop.codes")
 
 CODE_RE = re.compile(r"^[A-Z0-9][A-Z0-9-]{2,38}[A-Z0-9]$")
 ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O or 1/I/L, easy to read aloud
@@ -176,7 +178,8 @@ def _send_code(c: PlusCode, email: str, note: str) -> None:
     subject, text, html = plus_code_email(c.code, describe_length(c.days), link, note)
     try:
         send_email(email, subject, text, html)
-    except Exception as exc:  # SMTP down, wrong password...
+    except Exception as exc:  # email service down, wrong key, SMTP blocked by the host...
+        log.warning("Could not send a WordPop Plus code email: %r", exc)
         raise HTTPException(
             status.HTTP_502_BAD_GATEWAY, "Couldn't send the email – check the email settings"
         ) from exc

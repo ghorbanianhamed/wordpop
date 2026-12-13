@@ -44,6 +44,9 @@ class Settings:
         self.smtp_user: str = os.getenv("SMTP_USER", "")
         self.smtp_password: str = os.getenv("SMTP_PASSWORD", "").replace(" ", "")
         self.mail_from: str = os.getenv("MAIL_FROM", "") or self.smtp_user
+        # Email over HTTPS with Brevo (free: 300 emails/day). Use this on hosts that block SMTP,
+        # such as Render's free plan. MAIL_FROM must be a sender verified in Brevo.
+        self.brevo_api_key: str = os.getenv("BREVO_API_KEY", "").strip()
         self.reset_token_minutes: int = int(os.getenv("RESET_TOKEN_MINUTES") or 60)
         # Secret key for the /api/tasks/send-notifications URL that an uptime monitor calls.
         self.cron_secret: str = os.getenv("CRON_SECRET", "")

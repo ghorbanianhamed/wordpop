@@ -1,7 +1,11 @@
-"""Sending email over SMTP (e.g. Gmail with an App Password).
+"""Sending email.
 
-If SMTP is not configured (local development), the email is printed to the
-terminal instead, so you can still click the reset link while testing.
+1. **Brevo's HTTPS API** when BREVO_API_KEY is set. Use this in production: many hosts,
+   including Render's free plan, block outgoing SMTP, but HTTPS always works.
+2. **SMTP** (e.g. Gmail with an App Password) when SMTP_* is set - fine on your own computer.
+3. Otherwise the email is **printed** to the terminal, so you can still click links while testing.
+
+Failures raise an exception; callers decide whether to show it or just log it.
 """
 
 import logging
@@ -9,13 +13,48 @@ import smtplib
 import ssl
 from email.message import EmailMessage
 
+import httpx
+
 from .config import get_settings
 
 log = logging.getLogger("wordpop.mail")
+BREVO_URL = "https://api.brevo.com/v3/smtp/email"
+
+
+class EmailError(Exception):
+    pass
+
+
+def _send_brevo(to: str, subject: str, text: str, html: str | None) -> None:
+    s = get_settings()
+    if not s.mail_from:
+        raise EmailError("MAIL_FROM is not set (it must be a sender verified in Brevo)")
+    body = {
+        "sender": {"name": "WordPop", "email": s.mail_from},
+        "to": [{"email": to}],
+        "subject": subject,
+        "textContent": text,
+    }
+    if html:
+        body["htmlContent"] = html
+    try:
+        r = httpx.post(
+            BREVO_URL, json=body, timeout=15,
+            headers={"api-key": s.brevo_api_key, "accept": "application/json"},
+        )
+    except httpx.HTTPError as exc:
+        raise EmailError(f"Brevo couldn't be reached: {exc}") from exc
+    if r.status_code >= 300:
+        # Brevo's message says what's wrong (e.g. sender not verified); it never contains the key.
+        raise EmailError(f"Brevo answered {r.status_code}: {r.text[:300]}")
 
 
 def send_email(to: str, subject: str, text: str, html: str | None = None) -> None:
     s = get_settings()
+    if s.brevo_api_key:
+        _send_brevo(to, subject, text, html)
+        log.info("Sent '%s' email to user (Brevo)", subject)
+        return
     if not (s.smtp_host and s.smtp_user and s.smtp_password):
         line = "-" * 52
         print(f"\n{line}\nEMAIL (SMTP not configured, printing instead)\nTo: {to}\n"

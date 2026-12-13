@@ -152,7 +152,7 @@ WordPop shows it to you on your phone at the times you choose, then quizzes you 
 | Sharing & files | **Web Share Target API**, CSV (UTF-8 with BOM) | Save text from other apps; spreadsheets in and out |
 | Hosting | **[Render](https://render.com)** (Docker web service) | Deploys automatically on every merge to `main` |
 | Scheduling & uptime | **[UptimeRobot](https://uptimerobot.com)** calls a secret task URL every 5 minutes | Sends due reminders on time and keeps the free server awake |
-| Email | **SMTP** (Gmail App Password) | Password-reset emails |
+| Email | **[Brevo](https://www.brevo.com) HTTPS API** in production; **SMTP** (Gmail App Password) locally | Password-reset emails and WordPop Plus codes; Render's free plan blocks SMTP, HTTPS isn't blocked |
 | English look-up | **Free Dictionary API** + **Wiktionary** fallback | Auto-fills definitions, examples, phonetics and audio for English words and idioms |
 | Quality | **pytest** (77 tests), **ruff**, **GitHub Actions CI**, Playwright checks in a real browser | Every pull request is linted and tested automatically |
 | Packaging | **Docker**, docker compose | Same container locally and in production |
@@ -165,7 +165,7 @@ flowchart LR
     API -- SQLAlchemy --> DB[("PostgreSQL<br/>Neon")]
     API -- look up word --> DICT["Dictionary API<br/>+ Wiktionary"]
     API -- text to speech --> AZ["Azure AI Speech<br/>neural voices"]
-    API -- reset emails --> MAIL["Gmail SMTP"]
+    API -- reset and code emails --> MAIL["Brevo email API"]
     U -- pays in embedded form --> STRIPE["Stripe<br/>Checkout · Portal"]
     API -- create session --> STRIPE
     STRIPE -- signed webhook --> API
@@ -254,7 +254,9 @@ when `TEST_POSTGRES_URL` points to an empty test database and is skipped otherwi
    `SECRET_KEY` and a random `CRON_SECRET`).
 3. **Reminders** – create an HTTP(s) monitor on [UptimeRobot](https://uptimerobot.com) for
    `https://YOUR-APP.onrender.com/api/tasks/send-notifications?key=YOUR_CRON_SECRET` with a 5-minute interval.
-4. **Email** (optional) – add a Gmail App Password as `SMTP_PASSWORD` to enable "Forgot password?" emails.
+4. **Email** (optional) – for "Forgot password?" and code emails, create a free [Brevo](https://www.brevo.com)
+   account, verify your sender address, and add `BREVO_API_KEY` and `MAIL_FROM`. (Render's free plan blocks
+   SMTP; locally a Gmail App Password in `SMTP_*` works too.)
 5. **Natural voices** (optional) – create a free (F0) **Speech service** in the [Azure portal](https://portal.azure.com)
    and add its key and region as `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION`. Without them the app uses the phone's voices.
 6. **WordPop Plus** (optional) – to charge for the natural voices, create a [Stripe](https://stripe.com) product with
@@ -277,7 +279,8 @@ when `TEST_POSTGRES_URL` points to an empty test database and is skipped otherwi
 | `DATABASE_URL`, `SECRET_KEY`, `APP_URL` | the app itself (database, sessions, links in emails and payments) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | push notifications |
 | `CRON_SECRET` | the reminder task URL called by UptimeRobot |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` | password-reset emails |
+| `BREVO_API_KEY`, `MAIL_FROM` | emails in production (password resets, Plus codes) over HTTPS |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | emails over SMTP instead (e.g. locally with Gmail) |
 | `ADMIN_EMAILS` | the admin statistics page (admins also get WordPop Plus) |
 | `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | natural voices |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY`, `STRIPE_PUBLISHABLE_KEY` | WordPop Plus payments |
