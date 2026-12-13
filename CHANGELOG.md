@@ -37,6 +37,7 @@
 - App updates now show on the first open after a deploy: the new version installs fresh files (not copies from the browser cache), the app reloads itself once the update is ready (never while you are typing), and it checks for updates whenever it is brought back to the screen
 
 ### Changed
+- WordPop Plus codes are easier to use: the "Copy" message includes a link that opens WordPop with the code filled in, and the small "Have a code?" link is now a clear "🎟 I have a code" button
 - Examples are shown without quotation marks and aligned to the left (to the right for right-to-left languages), one per line, on flashcards and in the quiz
 - The sign-in screen opens on **Sign in** for people who have signed in on that device before (and on **Create account** for everyone else); deleting the account resets this
 - The WordPop Plus payment form opens in a box inside the app (Stripe embedded checkout) instead of a separate full page, and closes with "WordPop Plus is active" when payment is done (needs `STRIPE_PUBLISHABLE_KEY`; without it the full Stripe page is used)

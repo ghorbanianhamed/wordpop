@@ -783,8 +783,8 @@ function plusPanel(b) {
     ${b.can_manage ? `<button class="ghost small" type="button" id="plus-manage">Manage subscription</button>` : ""}</div>`;
 }
 
-// "Have a code?" – redeem a WordPop Plus code the owner gave you (no card needed).
-const codeBox = () => `<details class="code-box"><summary class="small">🎟 Have a code?</summary>
+// "I have a code" – redeem a WordPop Plus code the owner gave you (no card needed).
+const codeBox = () => `<details class="code-box"><summary class="btn ghost small">🎟 I have a code</summary>
     <form class="row" data-redeem><input name="code" placeholder="e.g. WP-7KQ4-M2XD" autocomplete="off"
       autocapitalize="characters" spellcheck="false" maxlength="60" required aria-label="Code" class="grow" style="width:auto" />
       <button class="small" type="submit">Redeem</button></form></details>`;
@@ -1350,7 +1350,7 @@ screens["/admin"] = async () => {
     </div>
     <div class="card stack" id="codes-card">
       <h2>WordPop Plus codes</h2>
-      <p class="small muted">Give someone WordPop Plus free. They enter the code in Settings → Voice → “Have a code?” – no card needed.</p>
+      <p class="small muted">Give someone WordPop Plus free. They enter the code in Settings → Voice → “I have a code” – no card needed.</p>
       <form id="new-code" class="stack">
         <div class="row">
           <div class="grow"><label for="code-days">Free for</label><select id="code-days">
@@ -1424,8 +1424,10 @@ function bindUsersAdmin() {
   load(true);
 }
 
-const codeShareText = (c) => `Here's a free WordPop Plus code for you: ${c.code}\n` +
-  `Open ${location.origin}, sign in, then go to Settings → Voice → “Have a code?” and enter it.`;
+const codeShareText = (c) => `Here's a free WordPop Plus code for you: ${c.code}\n\n` +
+  `Open this link, sign in (or create an account) and tap Redeem – the code is already filled in:\n` +
+  `${location.origin}/?redeem=${encodeURIComponent(c.code)}\n\n` +
+  `Or open WordPop in your browser and go to Settings → Voice → “I have a code”.`;
 const codeLength = (c) => (c.days == null ? "forever" : c.days % 365 === 0 ? `${c.days / 365} year${c.days === 365 ? "" : "s"}`
   : c.days % 30 === 0 ? `${c.days / 30} month${c.days === 30 ? "" : "s"}` : `${c.days} days`);
 

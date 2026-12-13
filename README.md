@@ -129,7 +129,7 @@ WordPop shows it to you on your phone at the times you choose, then quizzes you 
 - **Pay inside the app** – Stripe's payment form opens in a box over Settings (Stripe embedded checkout), with Stripe's own page as a fallback
 - **Self-service** – change plan, update the card or cancel in the Stripe Customer Portal; deleting the account cancels the subscription
 - **Always in sync** – a signed Stripe webhook keeps each account's Plus status up to date; the ▶ samples stay free for everyone
-- **Plus codes** – the owner creates codes on the admin page (1 month, 3 months, 1 year or forever; for one person or a group; optional last day) and sends them; people enter them in **Settings → Voice → Have a code?** to get Plus free, no card needed. Each person can use a code once, and guessing is limited – or email a code straight from the admin page ("Give Plus" on a user, "Email" on a code), with a link that fills the code in
+- **Plus codes** – the owner creates codes on the admin page (1 month, 3 months, 1 year or forever; for one person or a group; optional last day) and sends them; people enter them in **Settings → Voice → I have a code** to get Plus free, no card needed. Each person can use a code once, and guessing is limited – or email a code straight from the admin page ("Give Plus" on a user, "Email" on a code), with a link that fills the code in
 
 ### App, accounts and privacy
 - **Installable app (PWA)** – Home Screen icon, opens instantly from cache, updates itself on the next open, step-by-step iPhone install guide

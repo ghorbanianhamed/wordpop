@@ -113,7 +113,7 @@ def plus_code_email(code: str, length: str, link: str, note: str = "") -> tuple[
         f"Hi,\n\n{note_text}Here's a free WordPop Plus code for you: {code}\n"
         f"It gives you the natural voices (Canadian and American) {length}.\n\n"
         f"Use it here: {link}\n"
-        "Or open WordPop, sign in, and go to Settings -> Voice -> Have a code?\n\n"
+        "Or open WordPop, sign in, and go to Settings -> Voice -> I have a code\n\n"
         "No card is needed.\n\n- WordPop"
     )
     note_html = (
@@ -130,6 +130,6 @@ def plus_code_email(code: str, length: str, link: str, note: str = "") -> tuple[
   <p><a href="{escape(link)}" style="display:inline-block;background:#6E3E00;color:#FFF7E0;padding:12px 20px;
      border-radius:10px;text-decoration:none;font-weight:600">Use my code</a></p>
   <p style="color:#6B7280;font-size:14px">Or open WordPop, sign in, and go to
-     <b>Settings → Voice → Have a code?</b> No card is needed.</p>
+     <b>Settings → Voice → I have a code</b> No card is needed.</p>
 </div>"""
     return subject, text, html
