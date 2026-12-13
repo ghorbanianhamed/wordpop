@@ -20,6 +20,8 @@ from .models import User
 from .srs import as_utc
 
 ACTIVE_STATUSES = {"active", "trialing", "past_due"}
+# "Forever" for a code: a date far enough away to never matter.
+FOREVER = datetime(2100, 1, 1, tzinfo=UTC)
 
 
 def enabled() -> bool:
@@ -46,8 +48,8 @@ def has_subscription(user: User) -> bool:
 
 
 def plus_reason(user: User, now: datetime | None = None) -> str | None:
-    """Why this user can use the natural voices ("free", "admin", "subscription", "trial"),
-    or None if they can't."""
+    """Why this user can use the natural voices ("free", "admin", "subscription", "code",
+    "trial"), or None if they can't."""
     now = now or datetime.now(UTC)
     if not enabled():
         return "free"
@@ -55,6 +57,9 @@ def plus_reason(user: User, now: datetime | None = None) -> str | None:
         return "admin"
     if has_subscription(user):
         return "subscription"
+    code_until = as_utc(user.plus_code_until)
+    if code_until and now < code_until:
+        return "code"
     ends = trial_ends_at(user)
     if ends and now < ends:
         return "trial"
@@ -108,6 +113,8 @@ def status(user: User) -> dict:
         "renews_at": renews.isoformat() if renews else None,
         "cancel_at_period_end": bool(user.plus_cancel_at_period_end) if subscribed else False,
         "can_manage": bool(user.stripe_customer_id) and enabled(),
+        "code_until": as_utc(user.plus_code_until).isoformat() if user.plus_code_until else None,
+        "code_forever": bool(user.plus_code_until and as_utc(user.plus_code_until) >= FOREVER),
         "publishable_key": s.stripe_publishable_key if enabled() else "",
         "prices": {"monthly": s.plus_price_monthly_label, "yearly": s.plus_price_yearly_label},
     }

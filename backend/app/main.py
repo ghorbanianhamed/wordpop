@@ -15,6 +15,7 @@ from .routers import (
     auth,
     billing,
     categories,
+    codes,
     images,
     me,
     push,
@@ -38,7 +39,10 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="WordPop API", version=__version__, lifespan=lifespan)
 
-for r in (auth, transfer, images, words, categories, me, quiz, push, starter, admin, tasks, tts, billing):
+ROUTERS = (
+    auth, transfer, images, words, categories, me, quiz, push, starter, admin, tasks, tts, billing, codes,
+)
+for r in ROUTERS:
     app.include_router(r.router)
 
 

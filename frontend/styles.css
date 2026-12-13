@@ -145,6 +145,12 @@ details.help li + li { margin-top: 4px; }
 .voice-list { display: grid; gap: 6px; }
 .plus-box { background: var(--brand-soft); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; }
 .plus-box p { margin: 0; }
+.codes td, .codes th { vertical-align: top; }
+.codes td:last-child { white-space: nowrap; text-align: right; }
+.big-code { font-size: 1.2rem; letter-spacing: .05em; }
+.code-box summary { cursor: pointer; color: var(--brand); width: fit-content; }
+.code-box form { margin-top: 8px; }
+.code-box input { text-transform: uppercase; letter-spacing: .04em; }
 /* Payment form box (Stripe embedded checkout) over the app */
 .pay-overlay {
   position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center;

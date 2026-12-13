@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 ### Added
+- **WordPop Plus codes**: create codes on the admin page (1 month, 3 months, 1 year or forever; one person or up to many; optional last day; a note) with a ready-to-send message; people redeem them in Settings → Voice → "Have a code?" to get Plus free with no card. Codes stack (a second code adds time), each person can use a code once, the use count is safe when two people redeem at once, and wrong guesses are limited to 10 an hour. New tables `plus_codes`, `plus_code_redemptions` and nullable `users.plus_code_until`; Terms page updated
 - Tap a picture on a flashcard or quiz card to see it full-screen; tap anywhere, ✕ or Esc to close
 - **Pictures for entries**: add a picture after the example (camera or gallery) when adding or editing an entry; it's shrunk in the browser to about 1000 px JPEG (which also removes GPS and other hidden data), stored privately in the database (new `word_images` table, nullable `words.image_updated_at`), shown on the flashcard and with the quiz answer, and can be changed or removed. Limits: 600 KB per picture, 1,000 per user. Privacy page and Google Play Data safety updated
 - **Rename categories and change their colour** on the Categories page (✎); a name you already use gets a clear message instead of an error
