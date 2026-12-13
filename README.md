@@ -111,6 +111,7 @@ WordPop shows it to you on your phone at the times you choose, then quizzes you 
 ### Add and organise
 - **Any language, any text** – words, phrases, sentences, quotes, poems and formulas up to 500 characters, with line breaks and right-to-left support
 - **Auto-filled English entries** – type an English word or phrase, get its meaning, an example, pronunciation and audio
+- **✨ AI fill (any language)** – meaning (in your language), two examples and a usage tip for any entry, using Groq's free AI; 5 a day free, 30 with WordPop Plus
 - **Share to WordPop** – select text in any app, tap **Share → WordPop** and it opens ready to save (Android, Chrome/Edge on computers; an iPhone Shortcut does the same). Long-press the app icon for **Add a word**
 - **CSV import & export** – back up your entries or add hundreds at once from Excel, Google Sheets or Numbers (UTF-8 and older Excel files, commas, semicolons or tabs; duplicates skipped; missing categories created)
 - **Categories** – an entry can belong to several; **10 ready-made categories** (Vocabulary, Phrasal Verbs, Idioms, Casual, Motivation, Math Formulas, Poems, French, Chinese and Hindi basics) start empty, so everyone builds their own list
@@ -153,6 +154,7 @@ WordPop shows it to you on your phone at the times you choose, then quizzes you 
 | Hosting | **[Render](https://render.com)** (Docker web service) | Deploys automatically on every merge to `main` |
 | Scheduling & uptime | **[UptimeRobot](https://uptimerobot.com)** calls a secret task URL every 5 minutes | Sends due reminders on time and keeps the free server awake |
 | Email | **[Brevo](https://www.brevo.com) HTTPS API** in production; **SMTP** (Gmail App Password) locally | Password-reset emails and WordPop Plus codes; Render's free plan blocks SMTP, HTTPS isn't blocked |
+| AI fill | **[Groq](https://groq.com)** API (free tier, Llama models), JSON output | Meanings, examples and tips for any language, with per-person and app-wide daily limits |
 | English look-up | **Free Dictionary API** + **Wiktionary** fallback | Auto-fills definitions, examples, phonetics and audio for English words and idioms |
 | Quality | **pytest** (77 tests), **ruff**, **GitHub Actions CI**, Playwright checks in a real browser | Every pull request is linted and tested automatically |
 | Packaging | **Docker**, docker compose | Same container locally and in production |
@@ -284,6 +286,7 @@ when `TEST_POSTGRES_URL` points to an empty test database and is skipped otherwi
 | `ADMIN_EMAILS` | the admin statistics page (admins also get WordPop Plus) |
 | `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | natural voices |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY`, `STRIPE_PUBLISHABLE_KEY` | WordPop Plus payments |
+| `GROQ_API_KEY` (+ optional `GROQ_MODEL`, `AI_DAILY_LIMIT_FREE`, `AI_DAILY_LIMIT_PLUS`, `AI_APP_DAILY_LIMIT`) | AI fill |
 | `ANDROID_PACKAGE_NAME`, `ANDROID_SHA256_CERT_FINGERPRINTS` | the Google Play app (Digital Asset Links) |
 | `PLUS_PRICE_MONTHLY_LABEL`, `PLUS_PRICE_YEARLY_LABEL`, `PLUS_TRIAL_DAYS`, `TTS_DAILY_LIMIT` | optional tuning (prices shown in the app, trial length, voice clips per user per day) |
 | `IMAGE_MAX_BYTES`, `IMAGES_PER_USER` | optional limits for pictures (default 600 KB each, 1,000 per user) |
@@ -301,6 +304,7 @@ Interactive documentation: **[wordpopapp.onrender.com/docs](https://wordpopapp.o
 | Categories | `GET/POST /api/categories` · `PATCH/DELETE /api/categories/{id}` |
 | Quiz | `GET /api/quiz/next` · `POST /api/quiz/answer` |
 | Settings & progress | `GET/PUT /api/me/settings` · `POST /api/me/pause` · `GET /api/me/progress` |
+| AI fill | `GET /api/ai/status` · `POST /api/ai/fill` |
 | Voices | `GET /api/tts/voices` · `GET /api/tts?text=…&voice=ca-female` (MP3, cached) |
 | Plus codes | `POST /api/plus/redeem` · `GET/POST /api/admin/codes` · `PATCH /api/admin/codes/{id}` · `POST /api/admin/codes/give` · `POST /api/admin/codes/{id}/send` (admin) |
 | WordPop Plus | `GET /api/billing/status` · `POST /api/billing/checkout` · `POST /api/billing/portal` · `POST /api/billing/webhook` (Stripe) |
@@ -354,7 +358,7 @@ wordpop/
 - [ ] Invite testers and track retention
 - [ ] Google Play (Trusted Web Activity) – ready to package, see [docs/google-play](docs/google-play/README.md)
 - [ ] Apple App Store
-- [ ] AI auto-fill (meaning, example, translation) for any language
+- [x] AI fill (meaning, examples, tip) for any language – free with Groq
 - [ ] "Say it" pronunciation practice
 - [ ] Sign in with Google / magic-link email
 - [ ] Nicely typeset math formulas (LaTeX)

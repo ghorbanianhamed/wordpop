@@ -66,6 +66,8 @@ class User(Base):
     voice_trial_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # WordPop Plus given free with a code, until this moment (far future = forever).
     plus_code_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Language AI fill writes meanings and notes in, e.g. "English" (NULL = the browser's language).
+    ai_language: Mapped[str | None] = mapped_column(String(40), nullable=True)
     # Reminders for entries that have no category. NULL (accounts made before this
     # setting existed) counts as on.
     notify_uncategorized: Mapped[bool | None] = mapped_column(Boolean, default=True, nullable=True)
@@ -250,3 +252,15 @@ class PlusCodeRedemption(Base):
     code_id: Mapped[int] = mapped_column(ForeignKey("plus_codes.id", ondelete="CASCADE"), index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     redeemed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AiUsage(Base):
+    """How many AI fills each person used per day (UTC), for the daily limits."""
+
+    __tablename__ = "ai_usage"
+    __table_args__ = (UniqueConstraint("user_id", "day"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    day: Mapped[str] = mapped_column(String(10), index=True)  # YYYY-MM-DD
+    count: Mapped[int] = mapped_column(Integer, default=0)

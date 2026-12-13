@@ -115,6 +115,8 @@ button.small { min-height: 34px; padding: 6px 10px; font-size: .85rem; }
 #list.selecting .word-item summary { justify-content: flex-start; }
 #list.selecting .word-item summary .box-badge { margin-left: auto; }
 .select-bar { margin-bottom: 8px; }
+.add-helpers { gap: 8px; margin-top: 8px; }
+[data-aifill] { margin-top: 6px; }
 /* Examples: one per line, aligned to the start (left for English, right for Arabic/Hebrew), italic */
 .examples { text-align: start; font-style: italic; }
 .examples p { margin: 0 0 4px; overflow-wrap: anywhere; }
