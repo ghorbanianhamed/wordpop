@@ -62,3 +62,35 @@ def password_reset_email(link: str, minutes: int) -> tuple[str, str, str]:
      If you didn't ask for this, you can ignore this email.</p>
 </div>"""
     return subject, text, html
+
+
+def plus_code_email(code: str, length: str, link: str, note: str = "") -> tuple[str, str, str]:
+    """The email that gives someone a WordPop Plus code. `note` is a personal line from the owner."""
+    from html import escape
+
+    subject = "Your free WordPop Plus code 🎟"
+    note_text = f"{note.strip()}\n\n" if note.strip() else ""
+    text = (
+        f"Hi,\n\n{note_text}Here's a free WordPop Plus code for you: {code}\n"
+        f"It gives you the natural voices (Canadian and American) {length}.\n\n"
+        f"Use it here: {link}\n"
+        "Or open WordPop, sign in, and go to Settings -> Voice -> Have a code?\n\n"
+        "No card is needed.\n\n- WordPop"
+    )
+    note_html = (
+        f'<p style="background:#FFF7E0;border-radius:10px;padding:10px 14px">{escape(note.strip())}</p>'
+        if note.strip() else ""
+    )
+    html = f"""\
+<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:480px;margin:auto;color:#111827">
+  <h2 style="color:#6E3E00">A free WordPop Plus code for you 🎟</h2>
+  {note_html}
+  <p>Your code gives you WordPop's natural voices (Canadian and American) <b>{escape(length)}</b>:</p>
+  <p style="font-size:24px;font-weight:700;letter-spacing:2px;background:#FFC929;color:#3B2300;
+     display:inline-block;padding:10px 18px;border-radius:12px">{escape(code)}</p>
+  <p><a href="{escape(link)}" style="display:inline-block;background:#6E3E00;color:#FFF7E0;padding:12px 20px;
+     border-radius:10px;text-decoration:none;font-weight:600">Use my code</a></p>
+  <p style="color:#6B7280;font-size:14px">Or open WordPop, sign in, and go to
+     <b>Settings → Voice → Have a code?</b> No card is needed.</p>
+</div>"""
+    return subject, text, html

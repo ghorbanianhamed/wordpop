@@ -128,3 +128,52 @@ def test_admin_list_shows_uses(client, session_factory):
     with session_factory() as db:
         assert db.query(PlusCode).count() == 1
     assert billing.FOREVER.year == 2100
+
+
+@pytest.fixture()
+def outbox(monkeypatch):
+    sent = []
+    monkeypatch.setattr(codes_router, "send_email", lambda to, subject, text, html=None: sent.append((to, subject, text, html)))
+    return sent
+
+
+def test_give_plus_by_email(client, outbox):
+    admin_session(client)
+    r = client.post("/api/admin/codes/give", json={"email": "sara@example.com", "days": 90, "note": "Thanks for testing! <3"})
+    assert r.status_code == 201 and r.json()["sent"] is True and r.json()["max_uses"] == 1
+    code = r.json()["code"]
+    to, subject, text, html = outbox[-1]
+    assert to == "sara@example.com" and "WordPop Plus" in subject
+    assert code in text and f"/?redeem={code}" in text and "for 3 months" in text and "Thanks for testing!" in text
+    assert "&lt;3" in html and "<3" not in html.replace("&lt;3", "")  # the note is escaped in the HTML
+    listed = client.get("/api/admin/codes").json()[0]
+    assert listed["code"] == code and listed["note"] == "emailed to sara@example.com"
+    as_user(client, "sara@example.com")
+    assert client.post("/api/plus/redeem", json={"code": code}).json()["reason"] == "code"
+
+
+def test_email_an_existing_code(client, outbox):
+    admin_session(client)
+    group = make_code(client, code="TESTERS2027", days=None, max_uses=5)
+    r = client.post(f"/api/admin/codes/{group['id']}/send", json={"email": "ali@example.com"})
+    assert r.status_code == 200 and outbox[-1][0] == "ali@example.com" and "with no end date" in outbox[-1][2]
+    assert client.post(f"/api/admin/codes/{group['id']}/send", json={"email": "not-an-email"}).status_code == 422
+    client.patch(f"/api/admin/codes/{group['id']}", json={"active": False})
+    assert client.post(f"/api/admin/codes/{group['id']}/send", json={"email": "ali@example.com"}).status_code == 409
+    assert len(outbox) == 1
+
+
+def test_only_admins_send_codes(user_client, outbox):
+    assert user_client.post("/api/admin/codes/give", json={"email": "x@example.com"}).status_code == 403
+    assert outbox == []
+
+
+def test_failed_email_keeps_no_code(client, monkeypatch):
+    admin_session(client)
+
+    def broken(*a, **k):
+        raise OSError("SMTP down")
+
+    monkeypatch.setattr(codes_router, "send_email", broken)
+    assert client.post("/api/admin/codes/give", json={"email": "sara@example.com"}).status_code == 502
+    assert client.get("/api/admin/codes").json() == []

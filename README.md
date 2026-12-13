@@ -128,14 +128,14 @@ WordPop shows it to you on your phone at the times you choose, then quizzes you 
 - **Pay inside the app** – Stripe's payment form opens in a box over Settings (Stripe embedded checkout), with Stripe's own page as a fallback
 - **Self-service** – change plan, update the card or cancel in the Stripe Customer Portal; deleting the account cancels the subscription
 - **Always in sync** – a signed Stripe webhook keeps each account's Plus status up to date; the ▶ samples stay free for everyone
-- **Plus codes** – the owner creates codes on the admin page (1 month, 3 months, 1 year or forever; for one person or a group; optional last day) and sends them; people enter them in **Settings → Voice → Have a code?** to get Plus free, no card needed. Each person can use a code once, and guessing is limited
+- **Plus codes** – the owner creates codes on the admin page (1 month, 3 months, 1 year or forever; for one person or a group; optional last day) and sends them; people enter them in **Settings → Voice → Have a code?** to get Plus free, no card needed. Each person can use a code once, and guessing is limited – or email a code straight from the admin page ("Give Plus" on a user, "Email" on a code), with a link that fills the code in
 
 ### App, accounts and privacy
 - **Installable app (PWA)** – Home Screen icon, opens instantly from cache, updates itself on the next open, step-by-step iPhone install guide
 - **Ready for Google Play** – Digital Asset Links, an account-deletion page, store graphics and screenshots; the Play version hides WordPop Plus purchases (Google Play billing rules)
 - **Accounts & security** – bcrypt-hashed passwords, HTTP-only session cookies, **forgot-password emails** with one-time links (stored hashed, rate-limited), reset signs out other devices
 - **Privacy** – delete your account and all data in one tap; [Privacy](https://wordpopapp.onrender.com/privacy.html) and [Terms](https://wordpopapp.onrender.com/terms.html) pages
-- **Admin analytics** – sign-ups, weekly active users and day-1/7/28 retention
+- **Admin analytics** – sign-ups, weekly active users and day-1/7/28 retention, plus a searchable **users list** (email, dates, entries, notifications, Plus status – never entry content)
 
 ## Tech stack
 
@@ -299,12 +299,12 @@ Interactive documentation: **[wordpopapp.onrender.com/docs](https://wordpopapp.o
 | Quiz | `GET /api/quiz/next` · `POST /api/quiz/answer` |
 | Settings & progress | `GET/PUT /api/me/settings` · `POST /api/me/pause` · `GET /api/me/progress` |
 | Voices | `GET /api/tts/voices` · `GET /api/tts?text=…&voice=ca-female` (MP3, cached) |
-| Plus codes | `POST /api/plus/redeem` · `GET/POST /api/admin/codes` · `PATCH /api/admin/codes/{id}` (admin) |
+| Plus codes | `POST /api/plus/redeem` · `GET/POST /api/admin/codes` · `PATCH /api/admin/codes/{id}` · `POST /api/admin/codes/give` · `POST /api/admin/codes/{id}/send` (admin) |
 | WordPop Plus | `GET /api/billing/status` · `POST /api/billing/checkout` · `POST /api/billing/portal` · `POST /api/billing/webhook` (Stripe) |
 | Push | `GET /api/push/public-key` · `POST /api/push/subscribe` · `unsubscribe` · `test` |
 | Ready-made categories | `GET /api/starter-lists` · `POST /api/starter-lists/{key}/import` |
 | Tasks | `GET /api/tasks/send-notifications?key=…` (called by UptimeRobot) |
-| Admin | `GET /api/admin/stats` |
+| Admin | `GET /api/admin/stats` · `GET /api/admin/users` |
 
 ## Project structure
 

@@ -10,13 +10,15 @@ from datetime import UTC, date, datetime, timedelta
 from datetime import time as dtime
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import billing
+from ..config import get_settings
 from ..db import get_db
+from ..mailer import plus_code_email, send_email
 from ..models import PlusCode, PlusCodeRedemption, User
 from ..security import get_current_user, require_admin
 from ..srs import as_utc
@@ -153,3 +155,63 @@ def update_code(
         c.note = data.note.strip()
     db.commit()
     return _out(c)
+
+
+# ---------- email a code (admin) ----------
+
+def describe_length(days: int | None) -> str:
+    if days is None:
+        return "with no end date"
+    if days % 365 == 0:
+        n = days // 365
+        return f"for {n} year{'s' if n > 1 else ''}"
+    if days % 30 == 0:
+        n = days // 30
+        return f"for {n} month{'s' if n > 1 else ''}"
+    return f"for {days} days"
+
+
+def _send_code(c: PlusCode, email: str, note: str) -> None:
+    link = f"{get_settings().app_url}/?redeem={c.code}"
+    subject, text, html = plus_code_email(c.code, describe_length(c.days), link, note)
+    try:
+        send_email(email, subject, text, html)
+    except Exception as exc:  # SMTP down, wrong password...
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY, "Couldn't send the email – check the email settings"
+        ) from exc
+
+
+class SendIn(BaseModel):
+    email: EmailStr
+    note: str = Field(default="", max_length=500)  # a personal line in the email
+
+
+class GiveIn(SendIn):
+    days: int | None = Field(default=365, ge=1, le=3650)  # None: forever
+
+
+@router.post("/admin/codes/{code_id}/send")
+def send_code(code_id: int, data: SendIn, _: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Email an existing code (e.g. a group code) to someone."""
+    c = db.get(PlusCode, code_id)
+    if not c:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Code not found")
+    if not c.active or c.uses >= c.max_uses or (c.expires_at and as_utc(c.expires_at) < datetime.now(UTC)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "This code can't be used any more")
+    _send_code(c, data.email, data.note)
+    return {"sent": True, "to": data.email}
+
+
+@router.post("/admin/codes/give", status_code=status.HTTP_201_CREATED)
+def give_code(data: GiveIn, _: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Make a new personal (single-use) code and email it in one step."""
+    code = new_code()
+    while db.scalar(select(PlusCode).where(PlusCode.code == code)):
+        code = new_code()
+    c = PlusCode(code=code, days=data.days, max_uses=1, note=f"emailed to {data.email}"[:200])
+    db.add(c)
+    db.flush()
+    _send_code(c, data.email, data.note)  # if sending fails, the code isn't kept
+    db.commit()
+    return {**_out(c), "sent": True, "to": data.email}

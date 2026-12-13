@@ -1,16 +1,19 @@
-"""Product analytics for the app owner: sign-ups, activity and retention.
+"""For the app owner: analytics (sign-ups, activity, retention) and the list of accounts.
 
-Only emails listed in ADMIN_EMAILS can call these endpoints.
+Only emails listed in ADMIN_EMAILS can call these endpoints. The account list shows email,
+dates, counts and WordPop Plus status - never the content of anyone's entries.
 """
 
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import func, select
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func, nulls_last, select
 from sqlalchemy.orm import Session
 
+from .. import billing
 from ..db import get_db
-from ..models import PushSubscription, ReviewEvent, User, Word
+from ..models import PlusCode, PlusCodeRedemption, PushSubscription, ReviewEvent, User, Word
 from ..security import require_admin
 from ..srs import as_utc
 
@@ -54,3 +57,66 @@ def stats(_: User = Depends(require_admin), db: Session = Depends(get_db)):
         "retention_day_7_pct": retention(users, 7, now),
         "retention_day_28_pct": retention(users, 28, now),
     }
+
+
+def _iso(dt: datetime | None) -> str | None:
+    return as_utc(dt).isoformat() if dt else None
+
+
+@router.get("/users")
+def list_users(
+    q: str = "",
+    sort: Literal["newest", "active", "entries"] = "newest",
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Accounts with email, dates, counts, notifications and WordPop Plus status."""
+    entries = (
+        select(Word.user_id, func.count().label("n")).group_by(Word.user_id).subquery()
+    )
+    stmt = select(User, func.coalesce(entries.c.n, 0)).outerjoin(entries, entries.c.user_id == User.id)
+    if q.strip():
+        stmt = stmt.where(func.lower(User.email).contains(q.strip().lower()))
+    order = {
+        "newest": [User.created_at.desc()],
+        "active": [nulls_last(User.last_active_at.desc()), User.created_at.desc()],
+        "entries": [func.coalesce(entries.c.n, 0).desc(), User.created_at.desc()],
+    }[sort]
+    total = db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery()))
+    rows = db.execute(stmt.order_by(*order).limit(limit).offset(offset)).all()
+
+    ids = [u.id for u, _n in rows]
+    with_push = set(db.scalars(
+        select(PushSubscription.user_id).where(PushSubscription.user_id.in_(ids)).distinct()
+    )) if ids else set()
+    codes: dict[int, list[str]] = {}
+    if ids:
+        for uid, code in db.execute(
+            select(PlusCodeRedemption.user_id, PlusCode.code)
+            .join(PlusCode, PlusCode.id == PlusCodeRedemption.code_id)
+            .where(PlusCodeRedemption.user_id.in_(ids))
+            .order_by(PlusCodeRedemption.redeemed_at)
+        ):
+            codes.setdefault(uid, []).append(code)
+
+    users = []
+    for u, n in rows:
+        st = billing.status(u)
+        users.append({
+            "id": u.id,
+            "email": u.email,
+            "created_at": _iso(u.created_at),
+            "last_active_at": _iso(u.last_active_at),
+            "entries": n,
+            "notifications": u.id in with_push,
+            "plus": st["reason"],  # free / admin / subscription / code / trial / None
+            "plan": st["plan"],
+            "renews_at": st["renews_at"],
+            "code_until": st["code_until"],
+            "code_forever": st["code_forever"],
+            "trial_ends_at": st["trial_ends_at"],
+            "codes": codes.get(u.id, []),
+        })
+    return {"total": total, "users": users}
