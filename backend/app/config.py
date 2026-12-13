@@ -75,6 +75,13 @@ class Settings:
         # Pictures for entries (stored in the database, resized in the browser first).
         self.image_max_bytes: int = int(os.getenv("IMAGE_MAX_BYTES") or 600_000)
         self.images_per_user: int = int(os.getenv("IMAGES_PER_USER") or 1000)
+        # AI fill (meaning, examples, note) with Groq's free API. Off without a key.
+        self.groq_api_key: str = os.getenv("GROQ_API_KEY", "").strip()
+        self.groq_model: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile").strip()
+        self.ai_daily_limit_free: int = int(os.getenv("AI_DAILY_LIMIT_FREE") or 5)  # per person per day
+        self.ai_daily_limit_plus: int = int(os.getenv("AI_DAILY_LIMIT_PLUS") or 30)
+        # The whole app per day - Groq's free tier allows about 1,000 requests a day.
+        self.ai_app_daily_limit: int = int(os.getenv("AI_APP_DAILY_LIMIT") or 900)
         self.dictionary_api: str = os.getenv(
             "DICTIONARY_API", "https://api.dictionaryapi.dev/api/v2/entries/en/"
         )

@@ -46,7 +46,7 @@ async function api(path, { method = "GET", body, raw } = {}) {
   if (res.status === 204) return null;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    if (res.status === 401 && !path.startsWith("/api/auth/")) { state.user = null; state.tts = null; location.hash = "#/login"; }
+    if (res.status === 401 && !path.startsWith("/api/auth/")) { state.user = null; state.tts = null; state.ai = null; location.hash = "#/login"; }
     let msg = data.detail;
     if (Array.isArray(msg)) msg = msg.map((d) => d.msg.replace(/^Value error, /, "")).join(", ");
     const err = new Error(msg || `Something went wrong (${res.status})`);
@@ -269,15 +269,16 @@ function bindStarterButtons() {
 }
 
 screens["/words"] = async ({ params }) => {
-  await Promise.all([loadCategories(), loadTts()]);
+  await Promise.all([loadCategories(), loadTts(), loadAi()]);
   const filter = params.get("category");
   const words = await api(`/api/words${filter ? `?category_id=${encodeURIComponent(filter)}` : ""}`);
   $view.innerHTML = `
     <div class="card">
       <h2>Add a word, phrase or quote</h2>
       <form id="add" class="stack">
-        <div class="row" style="align-items:flex-start"><textarea id="w-text" class="grow" rows="2" maxlength="500" placeholder="A word, phrase, sentence, quote or short poem – in any language" required autocomplete="off" autocapitalize="sentences" style="width:auto;min-height:48px"></textarea>
-          <button type="button" class="secondary" id="lookup" title="English dictionary">Look up</button></div>
+        <textarea id="w-text" rows="2" maxlength="500" placeholder="A word, phrase, sentence, quote or short poem – in any language" required autocomplete="off" autocapitalize="sentences" style="min-height:48px"></textarea>
+        <div class="row add-helpers"><button type="button" class="secondary" id="lookup" title="English dictionary">Look up</button>
+          ${state.ai?.enabled ? `<button type="button" class="secondary" id="ai-fill" title="Meaning and examples for any language">${aiButtonLabel()}</button>` : ""}</div>
         <div><label for="w-meaning">Meaning or note <span class="muted small">(optional – English words can be filled automatically)</span></label>
           <textarea id="w-meaning" rows="2"></textarea></div>
         <div><label for="w-example">Example <span class="muted small">(optional – press Enter for another example)</span></label>
@@ -328,6 +329,8 @@ screens["/words"] = async ({ params }) => {
   }
   if (shared || params.get("add")) { text.focus(); text.scrollIntoView({ block: "center" }); }
 
+  const aiBtn = document.getElementById("ai-fill");
+  if (aiBtn) aiBtn.onclick = () => aiFill(aiBtn, text, meaning, example);
   document.getElementById("lookup").onclick = async () => {
     if (!text.value.trim()) return text.focus();
     try {
@@ -524,6 +527,42 @@ function sayText(text, lang) {
   }
   if (english) maybeTellTrialEnded();
   if (canSpeak) speak(text, lang);
+}
+
+// ---------- AI fill ----------
+// Meaning, two examples and a usage tip for any entry (Groq's free tier), with a daily limit
+// per person. Meanings are written in the language chosen in Settings, or the device's.
+const AI_LANGUAGES = ["English", "Arabic", "Bengali", "Chinese", "Dutch", "French", "German", "Greek", "Hebrew",
+  "Hindi", "Indonesian", "Italian", "Japanese", "Korean", "Persian", "Polish", "Portuguese", "Russian", "Spanish",
+  "Swahili", "Swedish", "Tagalog", "Thai", "Turkish", "Ukrainian", "Urdu", "Vietnamese"];
+function deviceLanguage() {
+  try {
+    const name = new Intl.DisplayNames(["en"], { type: "language" }).of((navigator.language || "en").split("-")[0]);
+    return AI_LANGUAGES.includes(name) ? name : "English";
+  } catch { return "English"; }
+}
+async function loadAi(force = false) {
+  if (!state.ai || force) state.ai = await api("/api/ai/status").catch(() => ({ enabled: false }));
+  return state.ai;
+}
+const aiButtonLabel = () => (state.ai?.remaining > 0 ? `✨ AI fill <span class="small">(${state.ai.remaining} left)</span>` : "✨ AI fill");
+// Fill the meaning and example boxes for `textEl`'s entry.
+async function aiFill(btn, textEl, meaningEl, exampleEl) {
+  if (!textEl.value.trim()) { textEl.focus(); return toast("Type the word or phrase first"); }
+  if (state.ai && state.ai.remaining <= 0) {
+    return toast(state.ai.limit < state.ai.plus_limit
+      ? `No AI fills left today – WordPop Plus gives you ${state.ai.plus_limit} a day` : "No AI fills left today – more tomorrow");
+  }
+  btn.disabled = true; const label = btn.innerHTML; btn.textContent = "✨ Thinking…";
+  try {
+    const r = await api("/api/ai/fill", { method: "POST",
+      body: { text: textEl.value.trim(), language: state.ai?.language || deviceLanguage() } });
+    meaningEl.value = r.meaning + (r.note ? `\n💡 ${r.note}` : "");
+    if (r.examples.length) exampleEl.value = r.examples.join("\n");
+    Object.assign(state.ai, { used: r.used, remaining: r.remaining, limit: r.limit });
+    toast(`✨ Filled in – check it and edit if you like (${r.remaining} left today)`);
+  } catch (e) { toast(e.message); await loadAi(true); }
+  btn.disabled = false; btn.innerHTML = state.ai?.enabled ? aiButtonLabel() : label;
 }
 
 // ---------- pictures ----------
@@ -744,8 +783,8 @@ function plusPanel(b) {
     ${b.can_manage ? `<button class="ghost small" type="button" id="plus-manage">Manage subscription</button>` : ""}</div>`;
 }
 
-// "Have a code?" – redeem a WordPop Plus code the owner gave you (no card needed).
-const codeBox = () => `<details class="code-box"><summary class="small">🎟 Have a code?</summary>
+// "I have a code" – redeem a WordPop Plus code the owner gave you (no card needed).
+const codeBox = () => `<details class="code-box"><summary class="btn ghost small">🎟 I have a code</summary>
     <form class="row" data-redeem><input name="code" placeholder="e.g. WP-7KQ4-M2XD" autocomplete="off"
       autocapitalize="characters" spellcheck="false" maxlength="60" required aria-label="Code" class="grow" style="width:auto" />
       <button class="small" type="submit">Redeem</button></form></details>`;
@@ -933,12 +972,16 @@ function bindWordItems(words, params) {
     const box = b.closest(".stack");
     box.innerHTML = `
       <div><label>Text</label><textarea data-f="text" rows="2" maxlength="500">${esc(w.text)}</textarea></div>
-      <div><label>Meaning or note</label><textarea data-f="meaning">${esc(w.meaning)}</textarea></div>
+      <div><label>Meaning or note</label><textarea data-f="meaning">${esc(w.meaning)}</textarea>
+        ${state.ai?.enabled ? `<button type="button" class="ghost small" data-aifill>${aiButtonLabel()}</button>` : ""}</div>
       <div><label>Examples <span class="muted small">(one per line)</span></label><textarea data-f="example" rows="2" autocapitalize="sentences">${esc(w.example)}</textarea></div>
       <div><label>Picture</label><div data-editpic></div></div>
       <div><label>Categories</label>${catChips(w.categories.map((c) => c.id), "editcat")}</div>
       <div class="row"><button class="small" data-save>Save</button><button class="ghost small" data-cancel>Cancel</button></div>`;
     bindToggleChips(box, "editcat");
+    const editAi = box.querySelector("[data-aifill]");
+    if (editAi) editAi.onclick = () => aiFill(editAi, box.querySelector('[data-f="text"]'),
+      box.querySelector('[data-f="meaning"]'), box.querySelector('[data-f="example"]'));
     const picture = pictureControl(box.querySelector("[data-editpic]"), w.image_updated_at ? pictureUrl(w) : "");
     box.querySelector("[data-cancel]").onclick = () => screens["/words"]({ params });
     box.querySelector("[data-save]").onclick = async () => {
@@ -1128,7 +1171,7 @@ screens["/progress"] = async () => {
 };
 
 screens["/settings"] = async ({ params } = {}) => {
-  const [s, lists, tts] = await Promise.all([api("/api/me/settings"), api("/api/starter-lists"), loadTts(true), loadCategories()]);
+  const [s, lists, tts, , ai] = await Promise.all([api("/api/me/settings"), api("/api/starter-lists"), loadTts(true), loadCategories(), loadAi(true)]);
   const zones = (Intl.supportedValuesOf?.("timeZone") ?? [s.timezone]);
   if (!zones.includes(s.timezone)) zones.unshift(s.timezone);
   const hours = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => i + from);
@@ -1184,6 +1227,14 @@ screens["/settings"] = async ({ params } = {}) => {
         <p class="small muted" id="voice-hint"></p>
       </div>` : ""}
     </div>` : ""}
+    ${ai.enabled ? `<div class="card stack">
+      <h2>✨ AI fill</h2>
+      <p class="small muted">Tap <b>✨ AI fill</b> when adding a word to get its meaning, two examples and a tip – for any language.
+        ${ai.remaining} of ${ai.limit} left today${ai.limit < ai.plus_limit ? ` · WordPop Plus: ${ai.plus_limit} a day` : ""}.</p>
+      <div><label for="ai-language">Write meanings in</label>
+        <select id="ai-language">${[["", `My device's language (${deviceLanguage()})`], ...AI_LANGUAGES.map((l) => [l, l])]
+          .map(([v, l]) => `<option value="${v}" ${v === (ai.language || "") ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
+    </div>` : ""}
     <div class="card stack">
       <h2>Add from other apps</h2>
       <p class="small muted">Save a word while you read – in the browser, email, news or e-books – without copying and pasting.</p>
@@ -1233,6 +1284,11 @@ screens["/settings"] = async ({ params } = {}) => {
   renderPushStatus();
   if (canSpeak) bindVoicePicker();
   bindImportExport();
+  const aiLang = document.getElementById("ai-language");
+  if (aiLang) aiLang.onchange = async () => {
+    await api("/api/me/settings", { method: "PUT", body: { ai_language: aiLang.value || deviceLanguage() } });
+    state.ai.language = aiLang.value || null; toast("Saved ✓");
+  };
   document.getElementById("copy-share-url").onclick = async () => {
     try { await navigator.clipboard.writeText(`${location.origin}/?text=`); toast("Copied ✓"); }
     catch { toast("Press and hold the address to copy it"); }
@@ -1256,11 +1312,11 @@ screens["/settings"] = async ({ params } = {}) => {
     await api("/api/me/pause", { method: "POST", body: { hours: Number(b.dataset.pause) } });
     toast(b.dataset.pause === "0" ? "Reminders resumed" : "Reminders paused"); screens["/settings"]();
   }));
-  document.getElementById("logout").onclick = async () => { await api("/api/auth/logout", { method: "POST" }); state.user = null; state.tts = null; location.hash = "#/login"; };
+  document.getElementById("logout").onclick = async () => { await api("/api/auth/logout", { method: "POST" }); state.user = null; state.tts = null; state.ai = null; location.hash = "#/login"; };
   document.getElementById("delete-account").onclick = async (e) => {
     const b = e.currentTarget;
     if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "Tap again to permanently delete everything"; return; }
-    await api("/api/auth/me", { method: "DELETE" }); state.user = null; state.tts = null; forgetSignedInHere();
+    await api("/api/auth/me", { method: "DELETE" }); state.user = null; state.tts = null; state.ai = null; forgetSignedInHere();
     toast("Account deleted"); location.hash = "#/login";
   };
 };
@@ -1294,7 +1350,7 @@ screens["/admin"] = async () => {
     </div>
     <div class="card stack" id="codes-card">
       <h2>WordPop Plus codes</h2>
-      <p class="small muted">Give someone WordPop Plus free. They enter the code in Settings → Voice → “Have a code?” – no card needed.</p>
+      <p class="small muted">Give someone WordPop Plus free. They enter the code in Settings → Voice → “I have a code” – no card needed.</p>
       <form id="new-code" class="stack">
         <div class="row">
           <div class="grow"><label for="code-days">Free for</label><select id="code-days">
@@ -1368,8 +1424,10 @@ function bindUsersAdmin() {
   load(true);
 }
 
-const codeShareText = (c) => `Here's a free WordPop Plus code for you: ${c.code}\n` +
-  `Open ${location.origin}, sign in, then go to Settings → Voice → “Have a code?” and enter it.`;
+const codeShareText = (c) => `Here's a free WordPop Plus code for you: ${c.code}\n\n` +
+  `Open this link, sign in (or create an account) and tap Redeem – the code is already filled in:\n` +
+  `${location.origin}/?redeem=${encodeURIComponent(c.code)}\n\n` +
+  `Or open WordPop in your browser and go to Settings → Voice → “I have a code”.`;
 const codeLength = (c) => (c.days == null ? "forever" : c.days % 365 === 0 ? `${c.days / 365} year${c.days === 365 ? "" : "s"}`
   : c.days % 30 === 0 ? `${c.days / 30} month${c.days === 30 ? "" : "s"}` : `${c.days} days`);
 

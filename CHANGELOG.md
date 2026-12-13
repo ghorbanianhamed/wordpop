@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 ### Added
+- **✨ AI fill**: a button in the Add and Edit forms fills in the meaning (in the language chosen in Settings, or the device's), two examples in the entry's language and a short usage tip – for any language, using Groq's free API. Daily limits: 5 per person, 30 with WordPop Plus, 900 for the whole app (only successful fills count). New table `ai_usage`, nullable `users.ai_language`; Privacy page updated. Off until `GROQ_API_KEY` is set
 - **Mixed-language entries read correctly**: an entry like an English phrase followed by its translation is split by writing system and each part is read in its own language – with WordPop Plus as one natural recording that switches voice (a woman's or man's voice to match the chosen one), otherwise by the phone, part by part. Arabic-script text is recognised as Persian or Arabic from its letters. WordPop Plus natural voices now also cover French, Spanish, German, Italian, Portuguese, Dutch, Turkish, Chinese, Japanese, Korean, Hindi, Arabic, Persian, Hebrew, Russian, Greek and Thai; other languages fall back to the phone's voice
 - **Email WordPop Plus codes**: "🎟 Give Plus" on each user in the admin Users list makes a personal code (1 month, 3 months, 1 year or forever) and emails it with an optional personal note; "Email" on a code sends an existing (e.g. group) code to any address. The email has a "Use my code" link that opens WordPop with the code filled in, even after signing in or up first. Uses the existing SMTP settings; if sending fails, no code is created
 - **Users list on the admin page**: each account's email, sign-up date, last activity, number of entries, notifications on/off and WordPop Plus status (trial, subscription, or which code and until when) – searchable by email and sortable (newest, recently active, most entries), 50 at a time. Never shows the content of entries. The Privacy page now says the owner can see this list
@@ -36,6 +37,7 @@
 - App updates now show on the first open after a deploy: the new version installs fresh files (not copies from the browser cache), the app reloads itself once the update is ready (never while you are typing), and it checks for updates whenever it is brought back to the screen
 
 ### Changed
+- WordPop Plus codes are easier to use: the "Copy" message includes a link that opens WordPop with the code filled in, and the small "Have a code?" link is now a clear "🎟 I have a code" button
 - Examples are shown without quotation marks and aligned to the left (to the right for right-to-left languages), one per line, on flashcards and in the quiz
 - The sign-in screen opens on **Sign in** for people who have signed in on that device before (and on **Create account** for everyone else); deleting the account resets this
 - The WordPop Plus payment form opens in a box inside the app (Stripe embedded checkout) instead of a separate full page, and closes with "WordPop Plus is active" when payment is done (needs `STRIPE_PUBLISHABLE_KEY`; without it the full Stripe page is used)

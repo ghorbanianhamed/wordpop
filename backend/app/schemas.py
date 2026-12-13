@@ -108,6 +108,7 @@ class SettingsOut(BaseModel):
     daily_limit: int
     quiz_notifications: bool
     notify_uncategorized: bool = True
+    ai_language: str | None = None
     paused_until: datetime | None
 
     @field_validator("notify_uncategorized", mode="before")
@@ -126,6 +127,7 @@ class SettingsIn(BaseModel):
     quiz_notifications: bool | None = None
     notify_uncategorized: bool | None = None
     voice: str | None = Field(default=None, pattern=r"^(ca-female|ca-male|us-female|us-male|device)$")
+    ai_language: str | None = Field(default=None, min_length=2, max_length=40, pattern=r"^[A-Za-z ()-]+$")
 
     @field_validator("timezone")
     @classmethod

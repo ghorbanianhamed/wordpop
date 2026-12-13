@@ -12,6 +12,7 @@ from .config import get_settings
 from .db import init_db
 from .routers import (
     admin,
+    ai,
     auth,
     billing,
     categories,
@@ -40,7 +41,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="WordPop API", version=__version__, lifespan=lifespan)
 
 ROUTERS = (
-    auth, transfer, images, words, categories, me, quiz, push, starter, admin, tasks, tts, billing, codes,
+    auth, transfer, images, words, categories, me, quiz, push, starter, admin, tasks, tts, billing, codes, ai,
 )
 for r in ROUTERS:
     app.include_router(r.router)

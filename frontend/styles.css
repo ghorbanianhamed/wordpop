@@ -115,6 +115,8 @@ button.small { min-height: 34px; padding: 6px 10px; font-size: .85rem; }
 #list.selecting .word-item summary { justify-content: flex-start; }
 #list.selecting .word-item summary .box-badge { margin-left: auto; }
 .select-bar { margin-bottom: 8px; }
+.add-helpers { gap: 8px; margin-top: 8px; }
+[data-aifill] { margin-top: 6px; }
 /* Examples: one per line, aligned to the start (left for English, right for Arabic/Hebrew), italic */
 .examples { text-align: start; font-style: italic; }
 .examples p { margin: 0 0 4px; overflow-wrap: anywhere; }
@@ -155,7 +157,10 @@ details.help li + li { margin-top: 4px; }
 .badge.plus { background: var(--brand-soft); color: var(--brand); }
 .codes td:last-child { white-space: nowrap; text-align: right; }
 .big-code { font-size: 1.2rem; letter-spacing: .05em; }
-.code-box summary { cursor: pointer; color: var(--brand); width: fit-content; }
+.code-box summary { cursor: pointer; width: fit-content; list-style: none; display: inline-flex; align-items: center;
+  background: #fff; color: var(--brand); border: 1px solid var(--brand); font-weight: 600; }
+.code-box summary::-webkit-details-marker { display: none; }
+.code-box[open] summary { margin-bottom: 4px; }
 .code-box form { margin-top: 8px; }
 .code-box input { text-transform: uppercase; letter-spacing: .04em; }
 /* Payment form box (Stripe embedded checkout) over the app */
