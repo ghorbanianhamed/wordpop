@@ -191,8 +191,8 @@ one failing device never stops the run for everyone else.
 and answers UptimeRobot's visits without touching the database until then. So the database (Neon)
 sleeps between reminders instead of staying awake around the clock, which would use up Neon's free
 monthly compute hours. Any use of the app (signing in, adding words, changing reminder settings) makes
-the next visit check again. If the database can't be reached, the API answers `503` with a clear
-message.
+the next visit check again. If the database can't be reached, the server still starts, the API answers
+`503` with a clear message, and it reconnects by itself once the database is back.
 
 **How WordPop Plus works.** The first natural-voice listen starts a 7-day trial. Buying opens Stripe's
 embedded Checkout inside the app; when payment completes, Stripe sends a signed webhook and the account's

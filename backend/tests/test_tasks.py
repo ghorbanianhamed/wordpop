@@ -61,3 +61,28 @@ def test_database_outage_is_reported_clearly(client):
     res = client.post("/api/auth/login", json={"email": "a@example.com", "password": "whatever-123"})
     assert res.status_code == 503
     assert "database" in res.json()["detail"]
+
+
+def test_server_starts_while_the_database_is_down_and_recovers(session_factory, monkeypatch):
+    from fastapi.testclient import TestClient
+    from sqlalchemy.exc import OperationalError
+
+    from app import main
+
+    down = {"now": True}
+    real_init_db = main.init_db
+
+    def init_db():
+        if down["now"]:
+            raise OperationalError("SELECT 1", {}, Exception("project is paused"))
+        real_init_db()
+
+    monkeypatch.setattr(main, "init_db", init_db)
+    monkeypatch.setattr(main, "_db_ready", False)
+    with TestClient(main.app) as c:  # start-up does not crash
+        assert c.get("/api/health").status_code == 200
+        res = c.get("/api/auth/me")
+        assert res.status_code == 503 and "database" in res.json()["detail"]
+        down["now"] = False  # the database is back (e.g. a new month on Neon's free plan)
+        assert c.get("/api/auth/me").status_code == 401
+        assert main._db_ready
