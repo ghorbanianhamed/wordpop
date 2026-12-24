@@ -27,6 +27,8 @@
 - **Natural voices**: four human-sounding English voices made on the server with Azure AI Speech – Clara (Canadian woman, default), Liam (Canadian man), Ava (American woman) and Andrew (American man). Pick one in Settings → Voice (▶ plays a sample); it reads entries and examples on every device. Each recording is made once and stored, so repeat listens are instant and free. The phone's own voice remains available and is the automatic fallback
 
 ### Fixed
+- The database can now sleep between reminders: the 5-minute reminder check skips the database until a reminder is actually due. Before, it kept Neon awake all month and used up the free plan's compute hours, which paused the database and stopped everyone from signing in
+- When the database can't be reached, the app says so instead of showing "Waking up WordPop…"
 - Emails (password resets and WordPop Plus codes) failed in production because Render's free plan blocks outgoing SMTP: emails can now be sent over HTTPS with Brevo (`BREVO_API_KEY`, free 300/day), with SMTP kept for local use. Failed code emails now log the reason
 - Deploys could fail when two copies of the app started at once and both tried to create a new table (PostgreSQL `duplicate key … "pg_type_typname_nsp_index"`, seen when the WordPop Plus codes tables were added): database setup now runs in one transaction behind a PostgreSQL advisory lock, so copies take turns. New PostgreSQL test (`TEST_POSTGRES_URL`) reproduces the race
 - Adding an entry: a **Cancel** button empties the form; the **Example** box takes several examples, one per line (Enter starts a new line instead of saving), and each shows on its own line

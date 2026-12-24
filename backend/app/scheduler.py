@@ -10,7 +10,7 @@ Or keep it running in a loop (e.g. on a server):
 import argparse
 import logging
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -18,10 +18,15 @@ from sqlalchemy.orm import Session, selectinload
 from .config import get_settings
 from .db import SessionLocal, init_db
 from .models import PushSubscription, User
-from .notifications import Sender, build_payload, is_due, record_sent, send_to_user, utcnow
+from .notifications import Sender, build_payload, is_due, next_due_at, record_sent, send_to_user, utcnow
 from .services import pick_next_word
 
 log = logging.getLogger("wordpop.scheduler")
+
+# Nothing is due for this long: check again then anyway.
+HORIZON = timedelta(hours=12)
+# A push that failed for every device is tried again after this long.
+RETRY_FAILED = timedelta(minutes=30)
 
 
 def run_once(db: Session, now: datetime | None = None, sender: Sender | None = None) -> dict:
@@ -33,9 +38,13 @@ def run_once(db: Session, now: datetime | None = None, sender: Sender | None = N
     ).all()
 
     stats = {"checked": len(users), "sent": 0, "skipped": 0}
+    # When the next reminder can be due. A user with nothing to send is left out: that only
+    # changes when they use the app, and any use of the app makes the scheduler check again.
+    upcoming = [now + HORIZON]
     for user in users:
         if not is_due(user, now):
             stats["skipped"] += 1
+            upcoming.append(next_due_at(user, now, HORIZON) or now + HORIZON)
             continue
         word = pick_next_word(db, user, only_notifiable=True, now=now)
         if word is None:
@@ -46,7 +55,11 @@ def run_once(db: Session, now: datetime | None = None, sender: Sender | None = N
             word.last_notified_at = now
             record_sent(user, now)
             stats["sent"] += 1
+            upcoming.append(next_due_at(user, now, HORIZON) or now + HORIZON)
+        else:
+            upcoming.append(now + RETRY_FAILED)
         db.commit()
+    stats["next_check"] = min(upcoming)
     return stats
 
 

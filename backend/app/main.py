@@ -3,9 +3,10 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, status
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import OperationalError
 
 from . import __version__
 from .config import get_settings
@@ -45,6 +46,29 @@ ROUTERS = (
 )
 for r in ROUTERS:
     app.include_router(r.router)
+
+log = logging.getLogger("wordpop")
+
+
+@app.middleware("http")
+async def wake_scheduler(request: Request, call_next):
+    """Someone is using the app (adding words, changing reminder settings, ...): that may
+    bring a reminder forward, so the next scheduler visit checks the database again."""
+    path = request.url.path
+    if path.startswith("/api/") and not path.startswith("/api/tasks/") and path != "/api/health":
+        tasks.wake()
+    return await call_next(request)
+
+
+@app.exception_handler(OperationalError)
+async def database_unavailable(request: Request, exc: OperationalError):
+    """The database can't be reached (e.g. Neon paused it at its free monthly limit). Say so
+    plainly instead of a bare 500, which the app would mistake for the server waking up."""
+    log.error("Database unavailable: %s", exc.orig or exc)
+    return JSONResponse(
+        {"detail": "WordPop can't reach its database right now. Please try again later."},
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+    )
 
 
 @app.get("/api/health", tags=["meta"])
