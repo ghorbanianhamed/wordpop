@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from pywebpush import WebPushException
 
 from app.models import Category, PushSubscription, User, Word
-from app.notifications import build_payload, is_due
+from app.notifications import build_payload, is_due, next_due_at
 from app.scheduler import run_once
 from app.services import pick_next_word
 from app.srs import INTERVALS, apply_answer
@@ -185,3 +185,39 @@ def test_no_category_switch_is_saved_in_settings(user_client):
     assert user_client.get("/api/me/settings").json()["notify_uncategorized"] is True
     r = user_client.put("/api/me/settings", json={"notify_uncategorized": False})
     assert r.status_code == 200 and r.json()["notify_uncategorized"] is False
+
+
+def test_next_due_at_finds_the_next_reminder_time():
+    now = WED_10AM_TORONTO
+    # Sent just now, every 60 minutes: due again 55 minutes later (5-minute grace).
+    assert next_due_at(make_user(last_notified_at=now), now) == now + timedelta(minutes=55)
+    # Evening, after the active hours: due when they start again at 9:00 tomorrow.
+    evening = datetime(2026, 11, 12, 2, 0, tzinfo=UTC)  # 21:00 in Toronto
+    assert next_due_at(make_user(), evening) == datetime(2026, 11, 12, 14, 0, tzinfo=UTC)
+    # Paused for a day: nothing within the 12-hour horizon.
+    assert next_due_at(make_user(paused_until=now + timedelta(days=1)), now) is None
+
+
+def test_run_once_says_when_to_check_next(session_factory):
+    with session_factory() as db:
+        _seed(db)
+        stats = run_once(db, now=WED_10AM_TORONTO, sender=lambda s, p: None)
+        assert stats["sent"] == 1
+        assert stats["next_check"] == WED_10AM_TORONTO + timedelta(minutes=55)
+
+        # Nobody with anything to send: check again only after the 12-hour horizon.
+        db.query(Word).delete()
+        db.commit()
+        later = WED_10AM_TORONTO + timedelta(hours=1)
+        assert run_once(db, now=later, sender=lambda s, p: None)["next_check"] == later + timedelta(hours=12)
+
+
+def test_run_once_retries_a_failed_push_later(session_factory):
+    def failing(sub, payload):
+        raise RuntimeError("network down")
+
+    with session_factory() as db:
+        _seed(db)
+        stats = run_once(db, now=WED_10AM_TORONTO, sender=failing)
+        assert stats["sent"] == 0
+        assert stats["next_check"] == WED_10AM_TORONTO + timedelta(minutes=30)

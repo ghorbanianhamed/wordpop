@@ -86,6 +86,18 @@ def is_due(user: User, now: datetime) -> bool:
     return True
 
 
+def next_due_at(user: User, now: datetime, horizon: timedelta = timedelta(hours=12)) -> datetime | None:
+    """The first minute after `now` when `is_due` turns true for this user, or None if that is
+    more than `horizon` away. Lets the scheduler leave the database alone until then."""
+    t = now.replace(second=0, microsecond=0)
+    end = now + horizon
+    while t < end:
+        t += timedelta(minutes=1)
+        if is_due(user, t):
+            return t
+    return None
+
+
 def record_sent(user: User, now: datetime) -> None:
     today = now.astimezone(ZoneInfo(user.timezone)).date().isoformat()
     if user.notified_today_date != today:
